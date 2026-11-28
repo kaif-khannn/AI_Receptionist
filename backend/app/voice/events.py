@@ -24,7 +24,7 @@ from app.models import (
     Urgency,
 )
 from app.voice import vapi
-from app.voice.calls import PROVIDER, business_number, insert_call, resolve_call
+from app.voice.calls import PROVIDER, call_ref
 from app.voice.config import VoiceConfigCache
 from app.voice.control import CallControl
 from app.voice.safety import SAFETY_OVERRIDE, Hazard, detect_hazard
@@ -42,44 +42,35 @@ _HAZARD_TEXT = {Hazard.GAS_SMELL: "gas leak", Hazard.CARBON_MONOXIDE: "carbon mo
 _SPEAKERS = {"user": Speaker.CALLER, "bot": Speaker.AGENT, "assistant": Speaker.AGENT}
 
 
-async def _resolve(
-    db: Database, cache: VoiceConfigCache, message: vapi.VapiMessage
-) -> tuple[uuid.UUID, uuid.UUID] | None:
-    if message.call is None:
-        return None
-    resolved = await resolve_call(db, message.call.id)
-    if resolved is not None:
-        return resolved
-    number = await business_number(db, message)
-    config = await cache.get(db, number) if number else None
-    if config is None:
-        return None
-    await insert_call(db, config, message.call.id, vapi.caller_number(message), CallRouting.AI)
-    return await resolve_call(db, message.call.id)
-
-
 async def handle_event(
     db: Database, cache: VoiceConfigCache, message: vapi.VapiMessage, control: CallControl
 ) -> None:
     kind = message.type
-    if kind not in ("status-update", "end-of-call-report") and not kind.startswith("transcript"):
+    # Cheap in-memory checks first: most events (every transcript line, most status
+    # changes) need no database work at all, which matters on a slow link (D12).
+    hazard: Hazard | None = None
+    if kind.startswith("transcript"):
+        hazard = _hazard_in(message)
+        if hazard is None:
+            return
+    elif kind == "status-update":
+        if not _status_values(message):
+            return
+    elif kind != "end-of-call-report":
         return
-    resolved = await _resolve(db, cache, message)
-    if resolved is None:
+    ref = await call_ref(db, cache, message, require_ai=False)
+    if ref is None or message.call is None:
         log.warning("voice_event_unknown_call", type=kind)
         return
-    tenant_id, call_id = resolved
     if kind == "status-update":
-        await _status(db, tenant_id, call_id, message)
+        await _status(db, ref.tenant_id, ref.call_id, message)
     elif kind == "end-of-call-report":
-        await _end_of_call(db, tenant_id, call_id, message.call.id, message)  # type: ignore[union-attr]
-    else:
-        await _transcript(db, tenant_id, call_id, message, control)
+        await _end_of_call(db, ref.tenant_id, ref.call_id, message.call.id, message)
+    elif hazard is not None:
+        await _transcript(db, ref.tenant_id, ref.call_id, message, hazard, control)
 
 
-async def _status(
-    db: Database, tenant_id: uuid.UUID, call_id: uuid.UUID, message: vapi.VapiMessage
-) -> None:
+def _status_values(message: vapi.VapiMessage) -> dict[str, Any]:
     values: dict[str, Any] = {}
     url = vapi.control_url(message)
     if url:
@@ -88,11 +79,25 @@ async def _status(
         values["transferred"] = True
     if message.status == "ended":
         values["ended_at"] = func.coalesce(Call.ended_at, func.now())
-    if not values:
-        return
+    return values
+
+
+async def _status(
+    db: Database, tenant_id: uuid.UUID, call_id: uuid.UUID, message: vapi.VapiMessage
+) -> None:
     async with db.tenant_session(tenant_id) as session:
-        await session.execute(update(Call).where(Call.id == call_id).values(**values))
+        await session.execute(
+            update(Call).where(Call.id == call_id).values(**_status_values(message))
+        )
         await session.commit()
+
+
+def _hazard_in(message: vapi.VapiMessage) -> Hazard | None:
+    """Keyword safety check on a final caller utterance (decision D7)."""
+    final = message.transcriptType == "final" or "final" in message.type
+    if not final or message.role != "user" or not message.transcript:
+        return None
+    return detect_hazard(message.transcript)
 
 
 async def _transcript(
@@ -100,16 +105,10 @@ async def _transcript(
     tenant_id: uuid.UUID,
     call_id: uuid.UUID,
     message: vapi.VapiMessage,
+    hazard: Hazard,
     control: CallControl,
 ) -> None:
-    """Keyword safety check on each final caller utterance (decision D7). Forces the
-    safety script into the live call once, however many times the hazard is repeated."""
-    final = message.transcriptType == "final" or "final" in message.type
-    if not final or message.role != "user" or not message.transcript:
-        return
-    hazard = detect_hazard(message.transcript)
-    if hazard is None:
-        return
+    """Force the safety script into the live call once, however often it's repeated."""
     async with db.tenant_session(tenant_id) as session:
         stored_url = (
             await session.execute(

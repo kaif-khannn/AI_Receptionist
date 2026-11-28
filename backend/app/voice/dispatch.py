@@ -6,12 +6,11 @@ from typing import Any
 
 import structlog
 from pydantic import ValidationError
-from sqlalchemy import select
 
 from app.core.db import Database
-from app.models import Call, CallRouting, IdempotencyKey
+from app.models import IdempotencyKey
 from app.voice import vapi
-from app.voice.calls import business_number, insert_call, resolve_call
+from app.voice.calls import call_ref
 from app.voice.config import VoiceConfigCache
 from app.voice.tools import REGISTRY, ToolContext
 from app.voice.tools.base import PostcodeValidator
@@ -32,31 +31,6 @@ NOT_AVAILABLE: dict[str, Any] = {
 
 def _dump(result: dict[str, Any]) -> str:
     return json.dumps(result, ensure_ascii=False, default=str)
-
-
-async def _call_context(
-    db: Database, cache: VoiceConfigCache, message: vapi.VapiMessage
-) -> tuple[uuid.UUID, uuid.UUID, str | None] | None:
-    """(tenant_id, call_id, caller ID) for this message's call. Creates the call row if
-    the background insert from call setup hasn't landed yet."""
-    if message.call is None:
-        return None
-    resolved = await resolve_call(db, message.call.id)
-    if resolved is None:
-        number = await business_number(db, message)
-        config = await cache.get(db, number) if number else None
-        if config is None or not config.ai_available:
-            return None
-        await insert_call(db, config, message.call.id, vapi.caller_number(message), CallRouting.AI)
-        resolved = await resolve_call(db, message.call.id)
-        if resolved is None:
-            return None
-    tenant_id, call_id = resolved
-    async with db.tenant_session(tenant_id) as session:
-        caller = (
-            await session.execute(select(Call.caller_e164).where(Call.id == call_id))
-        ).scalar_one_or_none()
-    return tenant_id, call_id, caller
 
 
 def _arguments(raw: dict[str, Any] | str | None) -> dict[str, Any]:
@@ -132,13 +106,14 @@ async def handle_tool_calls(
     message: vapi.VapiMessage,
     validate_postcode: PostcodeValidator,
 ) -> dict[str, Any]:
-    context = await _call_context(db, cache, message)
+    ref = await call_ref(db, cache, message, require_ai=True)
     results = []
     for tool_call in message.toolCallList:
-        if context is None:
+        if ref is None:
             result = NOT_AVAILABLE
         else:
-            tenant_id, call_id, caller = context
-            result = await _run_one(db, tenant_id, call_id, caller, tool_call, validate_postcode)
+            result = await _run_one(
+                db, ref.tenant_id, ref.call_id, ref.caller_e164, tool_call, validate_postcode
+            )
         results.append(vapi.tool_result(tool_call.id, _dump(result)))
     return vapi.tool_results(results)

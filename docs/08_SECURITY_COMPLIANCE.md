@@ -5,7 +5,7 @@
 ## Security controls
 | Area | Control |
 |---|---|
-| Authentication | Argon2id hashing; httpOnly secure cookies; short-lived access + rotating refresh tokens; login rate limit |
+| Authentication | scrypt hashing (Python stdlib, OWASP parameters N=2^16 r=8 p=2; chosen over Argon2 because Windows Smart App Control blocks its compiled binding); httpOnly secure cookies; short-lived access + rotating refresh tokens; login rate limit |
 | Authorisation | Roles: owner, manager, engineer, platform_admin; checked on every route |
 | Tenant isolation | Backend scoping + Postgres RLS (`FORCE`), non-owner DB role; automated cross-tenant tests |
 | Webhooks | Secret/signature verification, timestamp window, event-ID replay protection |

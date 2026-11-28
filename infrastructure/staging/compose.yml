@@ -1,0 +1,70 @@
+# Staging stack on the Oracle Always Free server. Lives at /opt/hvac on the server.
+#
+#   Internet ──443──► caddy (TLS) ──► api:8000 ──► Neon (London)
+#
+# The database stays on Neon, the same as production. Owner/migration credentials are
+# never on this server: migrations run from GitHub Actions before each deploy.
+#
+# API_IMAGE is written to image.env by deploy.sh; secrets come from .env.
+
+name: hvac-staging
+
+services:
+  api:
+    image: ${API_IMAGE:?API_IMAGE is set by deploy.sh}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ENVIRONMENT: staging
+      PORT: "8000"
+      # Only Caddy (fixed IP below) may set X-Forwarded-For / X-Forwarded-Proto.
+      FORWARDED_ALLOW_IPS: 172.30.0.10
+    expose:
+      - "8000"
+    networks:
+      edge:
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2g
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.0.10
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 256m
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  caddy_data:   # TLS certificates; keep across redeploys to avoid Let's Encrypt rate limits
+  caddy_config:

@@ -1,0 +1,35 @@
+# Public entry point for staging. Caddy obtains and renews the TLS certificate itself.
+# SITE_ADDRESS is a hostname that resolves to the server's public IP, e.g.
+#   api-staging.example.co.uk        (your own domain, A record → server IP)
+#   api.203-0-113-7.sslip.io         (no domain needed; sslip.io maps the name to the IP)
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Only the API's public surface. Anything else is a 404 at the edge.
+	@app path /api/* /health/* /docs /docs/* /openapi.json /webhooks/*
+	handle @app {
+		reverse_proxy api:8000 {
+			# Vapi tool calls must not hang on a dead backend.
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 25s
+			}
+		}
+	}
+	handle {
+		respond 404
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

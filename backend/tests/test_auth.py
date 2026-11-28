@@ -34,10 +34,11 @@ def test_signup_creates_tenant_owner_and_session(db_client: TestClient, owner_ur
     assert [r.action for r in actions] == ["tenant.signup"]
 
 
-def test_password_is_stored_as_argon2id(db_client: TestClient, owner_url: str) -> None:
+def test_password_is_stored_as_scrypt(db_client: TestClient, owner_url: str) -> None:
     signup(db_client)
     (row,) = run_sql(owner_url, "SELECT password_hash FROM users")
-    assert row.password_hash.startswith("$argon2id$")
+    assert row.password_hash.startswith("$scrypt$ln=16,r=8,p=2$")
+    assert "correct horse battery" not in row.password_hash
 
 
 def test_session_cookies_are_httponly(db_client: TestClient) -> None:

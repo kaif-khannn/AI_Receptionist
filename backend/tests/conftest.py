@@ -86,7 +86,7 @@ def migrated_db(db_env: _TestDatabaseEnv) -> _TestDatabaseEnv:
 def owner_url(migrated_db: _TestDatabaseEnv) -> Iterator[str]:
     assert migrated_db.test_migrations_database_url is not None
     url = migrated_db.test_migrations_database_url.get_secret_value()
-    run_sql(url, "TRUNCATE tenants CASCADE")
+    run_sql(url, "TRUNCATE tenants, processed_webhooks CASCADE")
     yield url
 
 
@@ -114,7 +114,7 @@ def db_client(db_settings: Settings) -> Iterator[TestClient]:
 
 def add_user(owner_url: str, tenant_id: str, email: str, role: str, password: str) -> None:
     """Insert a user directly (no invite flow yet). Runs as the owner role."""
-    from argon2 import PasswordHasher
+    from app.core.security import _hash_sync
 
     run_sql(
         owner_url,
@@ -123,7 +123,7 @@ def add_user(owner_url: str, tenant_id: str, email: str, role: str, password: st
         params={
             "tenant_id": tenant_id,
             "email": email,
-            "hash": PasswordHasher().hash(password),
+            "hash": _hash_sync(password),
             "role": role,
         },
     )

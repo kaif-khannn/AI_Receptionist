@@ -13,8 +13,11 @@ from app.core.db import Database
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.middleware.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
-from app.routers import auth, business, catalogue, engineers, health
+from app.routers import auth, business, catalogue, engineers, health, voice
 from app.services.auth import AuthService
+from app.voice.config import VoiceConfigCache
+from app.voice.control import send_control
+from app.voice.postcodes import validate_postcode
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -34,6 +37,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.db = None
         app.state.auth = None
+        app.state.voice_cache = VoiceConfigCache(settings.voice_config_cache_ttl_s)
+        app.state.validate_postcode = validate_postcode
+        app.state.call_control = send_control
         if settings.database_url is not None:
             db = Database(settings)
             await db.assert_rls_enforced()
@@ -63,6 +69,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Content-Type", REQUEST_ID_HEADER],
         expose_headers=[REQUEST_ID_HEADER],
     )
+    # Routes read settings via Depends(get_settings); make that the settings this app was
+    # built with (otherwise a test app with custom settings would read .env instead).
+    app.dependency_overrides[get_settings] = lambda: settings
     app.add_middleware(RequestContextMiddleware)
     register_error_handlers(app)
 
@@ -71,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(business.router)
     app.include_router(catalogue.router)
     app.include_router(engineers.router)
+    app.include_router(voice.router)
     return app
 
 

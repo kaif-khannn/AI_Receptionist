@@ -1,6 +1,6 @@
 """Business profile, opening hours and the AI kill switch."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import delete, select
 
 from app.deps import CurrentUserDep, TenantSessionDep, verify_origin
@@ -19,6 +19,11 @@ from app.services.auth import CurrentUser
 router = APIRouter(
     prefix="/api/v1/business", tags=["business"], dependencies=[Depends(verify_origin)]
 )
+
+
+def _invalidate_voice_config(request: Request, current: CurrentUser) -> None:
+    """Calls pick up profile, hours and kill-switch changes straight away."""
+    request.app.state.voice_cache.invalidate_tenant(current.tenant.id)
 
 
 async def _load(session: TenantSessionDep, current: CurrentUser) -> BusinessOut:
@@ -44,7 +49,7 @@ async def get_business(session: TenantSessionDep, current: CurrentUserDep) -> Bu
 
 @router.patch("")
 async def update_business(
-    body: BusinessUpdate, session: TenantSessionDep, current: WriterDep
+    body: BusinessUpdate, request: Request, session: TenantSessionDep, current: WriterDep
 ) -> BusinessOut:
     business = (await session.execute(select(Business))).scalar_one()
     changed = sorted(body.model_fields_set)
@@ -61,12 +66,13 @@ async def update_business(
         details={"fields": changed},
     )
     await session.commit()
+    _invalidate_voice_config(request, current)
     return await _load(session, current)
 
 
 @router.put("/hours")
 async def replace_opening_hours(
-    body: OpeningHoursReplace, session: TenantSessionDep, current: WriterDep
+    body: OpeningHoursReplace, request: Request, session: TenantSessionDep, current: WriterDep
 ) -> BusinessOut:
     await session.execute(delete(BusinessHours).where(BusinessHours.tenant_id == current.tenant.id))
     session.add_all(
@@ -79,14 +85,15 @@ async def replace_opening_hours(
         action="business.hours_updated",
     )
     await session.commit()
+    _invalidate_voice_config(request, current)
     return await _load(session, current)
 
 
 @router.put("/ai")
 async def set_ai_enabled(
-    body: AiToggle, session: TenantSessionDep, current: OwnerDep
+    body: AiToggle, request: Request, session: TenantSessionDep, current: OwnerDep
 ) -> BusinessOut:
-    """Kill switch. When off, calls go straight to the fallback number (Phase 3)."""
+    """Kill switch. When off, calls go straight to the fallback number."""
     current.tenant.ai_enabled = body.enabled
     audit.record(
         session,
@@ -95,4 +102,5 @@ async def set_ai_enabled(
         action="tenant.ai_enabled" if body.enabled else "tenant.ai_disabled",
     )
     await session.commit()
+    _invalidate_voice_config(request, current)
     return await _load(session, current)

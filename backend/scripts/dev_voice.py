@@ -31,7 +31,18 @@ _URL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 
 def _start_tunnel() -> tuple[subprocess.Popen[str], str]:
-    exe = shutil.which("cloudflared")
+    # PATH only updates in terminals opened after install, so also try the default path.
+    exe = shutil.which("cloudflared") or next(
+        (
+            p
+            for p in (
+                r"C:\Program Files (x86)\cloudflared\cloudflared.exe",
+                r"C:\Program Files\cloudflared\cloudflared.exe",
+            )
+            if os.path.exists(p)
+        ),
+        None,
+    )
     if exe is None:
         sys.exit("cloudflared isn't installed. See docs/11_CLIENT_SETUP.md (step: tunnel).")
     proc = subprocess.Popen(  # noqa: S603 (fixed arguments)

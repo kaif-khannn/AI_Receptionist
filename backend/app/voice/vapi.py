@@ -40,11 +40,23 @@ class VapiCall(_Lenient):
     customer: VapiCustomer | None = None
 
 
+class VapiFunctionCall(_Lenient):
+    name: str
+    # Vapi sends an object; some providers send a JSON string. Both are accepted.
+    arguments: dict[str, Any] | str | None = None
+
+
+class VapiToolCall(_Lenient):
+    id: str
+    function: VapiFunctionCall
+
+
 class VapiMessage(_Lenient):
     type: str
     call: VapiCall | None = None
     phoneNumber: VapiNumber | None = None
     customer: VapiCustomer | None = None
+    toolCallList: list[VapiToolCall] = []
 
 
 class VapiEnvelope(_Lenient):
@@ -99,6 +111,15 @@ def transfer_response(number_e164: str, message: str) -> dict[str, Any]:
 def error_response(spoken: str) -> dict[str, Any]:
     """Vapi speaks this to the caller and ends the call."""
     return {"error": spoken}
+
+
+def tool_result(tool_call_id: str, result: str) -> dict[str, Any]:
+    return {"toolCallId": tool_call_id, "result": result}
+
+
+def tool_results(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Vapi matches results by toolCallId. Always sent with HTTP 200."""
+    return {"results": results}
 
 
 def mask_number(number: str | None) -> str | None:

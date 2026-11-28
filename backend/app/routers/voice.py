@@ -4,16 +4,16 @@ from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
-from sqlalchemy.dialects.postgresql import insert
 
 from app.core.config import Settings
-from app.core.db import Database
 from app.core.errors import AppError
 from app.deps import DbDep, SettingsDep
-from app.models import Call, CallRouting
+from app.models import CallRouting
 from app.voice import vapi
 from app.voice.assistant import build_assistant
+from app.voice.calls import record_call
 from app.voice.config import VoiceConfig, VoiceConfigCache
+from app.voice.dispatch import handle_tool_calls
 
 log = structlog.get_logger("voice")
 
@@ -39,36 +39,6 @@ def get_voice_cache(request: Request) -> VoiceConfigCache:
 
 
 VoiceCacheDep = Annotated[VoiceConfigCache, Depends(get_voice_cache)]
-
-
-async def record_call(
-    db: Database,
-    config: VoiceConfig,
-    provider_call_id: str,
-    caller_e164: str | None,
-    routing: CallRouting,
-) -> None:
-    """Insert the call row after the response is sent. Idempotent on the provider call
-    ID. On a cached call setup this is also the query that wakes the database (D12)."""
-    try:
-        async with db.tenant_session(config.tenant_id) as session:
-            await session.execute(
-                insert(Call)
-                .values(
-                    tenant_id=config.tenant_id,
-                    provider="vapi",
-                    provider_call_id=provider_call_id,
-                    phone_number_id=config.phone_number_id,
-                    caller_e164=caller_e164,
-                    routing=routing,
-                )
-                .on_conflict_do_nothing(constraint="uq_calls_provider")
-            )
-            await session.commit()
-    except Exception:
-        # The call itself must never fail because of bookkeeping; the end-of-call
-        # report (Phase 3c) upserts the same row.
-        log.exception("call_record_failed", provider_call_id=provider_call_id)
 
 
 @router.post("/inbound")
@@ -112,3 +82,15 @@ def _route(config: VoiceConfig, settings: Settings) -> tuple[dict[str, Any], Cal
             CallRouting.FALLBACK,
         )
     return vapi.error_response(UNAVAILABLE), CallRouting.UNAVAILABLE
+
+
+@router.post("/tool-calls")
+async def tool_calls(
+    envelope: vapi.VapiEnvelope, request: Request, db: DbDep, cache: VoiceCacheDep
+) -> dict[str, Any]:
+    """Vapi ``tool-calls``: run each tool for the call's tenant. Always HTTP 200; each
+    result says what the agent may tell the caller."""
+    message = envelope.message
+    if message.type != "tool-calls":
+        return {}
+    return await handle_tool_calls(db, cache, message, request.app.state.validate_postcode)

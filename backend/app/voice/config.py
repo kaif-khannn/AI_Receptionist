@@ -80,6 +80,19 @@ async def load_voice_config(db: Database, number_e164: str) -> VoiceConfig | Non
         )
 
 
+_DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def describe_hours(hours: tuple[OpeningSlot, ...]) -> str:
+    if not hours:
+        return "Opening hours have not been set; offer a callback for anything time-specific."
+    lines = []
+    for day in range(7):
+        slots = [f"{s.opens_at:%H:%M}-{s.closes_at:%H:%M}" for s in hours if s.weekday == day]
+        lines.append(f"{_DAYS[day]}: {', '.join(slots) if slots else 'closed'}")
+    return "\n".join(lines)
+
+
 class VoiceConfigCache:
     """In-process cache: called number → VoiceConfig (or None for unknown numbers)."""
 

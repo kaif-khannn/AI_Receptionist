@@ -1,25 +1,14 @@
 """Builds the per-call assistant Vapi runs: one shared template + this tenant's details
-(decision D5). The full prompt and tools move to ``agent/`` in Phase 3b-3d."""
+(decision D5)."""
 
 from typing import Any
 
 from app.core.config import Settings
-from app.voice.config import OpeningSlot, VoiceConfig
-
-_DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+from app.voice.config import VoiceConfig, describe_hours
+from app.voice.tools import REGISTRY
 
 # Status changes and the end-of-call report go to /voice/events (handled in Phase 3c).
 SERVER_MESSAGES = ["status-update", "end-of-call-report"]
-
-
-def describe_hours(hours: tuple[OpeningSlot, ...]) -> str:
-    if not hours:
-        return "Opening hours have not been set; offer a callback for anything time-specific."
-    lines = []
-    for day in range(7):
-        slots = [f"{s.opens_at:%H:%M}-{s.closes_at:%H:%M}" for s in hours if s.weekday == day]
-        lines.append(f"{_DAYS[day]}: {', '.join(slots) if slots else 'closed'}")
-    return "\n".join(lines)
 
 
 def first_message(config: VoiceConfig) -> str:
@@ -36,6 +25,11 @@ def system_prompt(config: VoiceConfig) -> str:
         if config.gas_safe_verified
         else "Do not claim the company is Gas Safe registered."
     )
+    transfer = (
+        "\n- If they ask for a person, use transferCall."
+        if config.transfer_number_e164
+        else "\n- If they ask for a person, arrange a callback."
+    )
     return f"""You are the phone receptionist for {config.company_name}, a UK heating and \
 boiler company. You are an AI and say so if asked.
 
@@ -44,9 +38,21 @@ Never invent prices, availability, warranties or services. If you don't know, of
 callback from the team.
 
 SAFETY: if the caller mentions a gas smell, a gas leak, carbon monoxide or a CO alarm, \
-stop everything else. Tell them to call the National Gas Emergency Service on \
-0800 111 999 now, not to use switches or flames, to open doors and windows, and to \
-leave the property if they feel unwell. Never give boiler troubleshooting steps.
+stop everything else and call escalate_emergency at once. Tell them to call the National \
+Gas Emergency Service on 0800 111 999 now, not to use switches or flames, to open doors \
+and windows, and to leave the property if they feel unwell. Never give boiler \
+troubleshooting steps and never tell anyone to open a boiler.
+
+USING TOOLS:
+- Services, prices and packages: only what search_services, get_service_price and \
+compare_packages return. Quote prices exactly as given.
+- Coverage: read the postcode back, then call check_service_area.
+- Phone numbers: offer to use the number they're calling from; read any other number \
+back digit by digit before saving it.
+- Save every real enquiry with create_lead. Use request_callback when the team needs to \
+call them back. You cannot book appointments yet: take their preferred time and \
+arrange a callback.
+- If a tool says it didn't work, apologise and offer a callback. Never guess.{transfer}
 
 {gas_safe}
 
@@ -54,10 +60,43 @@ Opening hours ({config.timezone}):
 {describe_hours(config.hours)}"""
 
 
+def _tools(config: VoiceConfig, base_url: str, auth: dict[str, str]) -> list[dict[str, Any]]:
+    tools: list[dict[str, Any]] = [
+        {
+            "type": "function",
+            "function": {
+                "name": t.name,
+                "description": t.description,
+                "parameters": t.schema(),
+            },
+            "server": {"url": f"{base_url}/api/v1/voice/tool-calls", "headers": auth},
+        }
+        for t in REGISTRY.values()
+    ]
+    if config.transfer_number_e164:
+        # Vapi's built-in transfer: the number comes from business records, never the model.
+        tools.append(
+            {
+                "type": "transferCall",
+                "destinations": [
+                    {
+                        "type": "number",
+                        "number": config.transfer_number_e164,
+                        "message": "Putting you through to the team now.",
+                    }
+                ],
+            }
+        )
+    return tools
+
+
 def build_assistant(config: VoiceConfig, settings: Settings) -> dict[str, Any]:
     """Transient assistant for Vapi's assistant-request response."""
     if settings.public_base_url is None or settings.vapi_webhook_secret is None:
         raise RuntimeError("PUBLIC_BASE_URL and VAPI_WEBHOOK_SECRET are required")
+    # Vapi doesn't attach stored credentials to server URLs returned in a response, so
+    # the secret travels in headers (over TLS, to Vapi only).
+    auth = {"Authorization": f"Bearer {settings.vapi_webhook_secret.get_secret_value()}"}
     return {
         "name": "HVAC receptionist",
         "firstMessage": first_message(config),
@@ -65,14 +104,11 @@ def build_assistant(config: VoiceConfig, settings: Settings) -> dict[str, Any]:
             "provider": settings.voice_model_provider,
             "model": settings.voice_model,
             "messages": [{"role": "system", "content": system_prompt(config)}],
+            "tools": _tools(config, settings.public_base_url, auth),
         },
         "serverMessages": SERVER_MESSAGES,
         "server": {
             "url": f"{settings.public_base_url}/api/v1/voice/events",
-            # Vapi doesn't attach stored credentials to a server URL returned in a
-            # response, so the secret travels in headers (over TLS, to Vapi only).
-            "headers": {
-                "Authorization": f"Bearer {settings.vapi_webhook_secret.get_secret_value()}"
-            },
+            "headers": auth,
         },
     }

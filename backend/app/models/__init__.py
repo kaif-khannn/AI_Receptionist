@@ -12,7 +12,9 @@ from app.models.catalogue import (
     ServiceArea,
     ServiceCategory,
 )
+from app.models.crm import Callback, CallbackPriority, Contact, Lead, LeadStatus, Urgency
 from app.models.engineer import Engineer, EngineerHours, EngineerService, EngineerTimeOff
+from app.models.outbox import IdempotencyKey, OutboxEvent
 from app.models.tenant import Tenant, TenantStatus
 from app.models.user import User, UserRole, UserStatus
 from app.models.voice import Call, CallRouting, PhoneNumber, PhoneNumberStatus, ProcessedWebhook
@@ -25,11 +27,18 @@ __all__ = [
     "BusinessHours",
     "Call",
     "CallRouting",
+    "Callback",
+    "CallbackPriority",
+    "Contact",
     "EmergencyPolicy",
     "Engineer",
     "EngineerHours",
     "EngineerService",
     "EngineerTimeOff",
+    "IdempotencyKey",
+    "Lead",
+    "LeadStatus",
+    "OutboxEvent",
     "Package",
     "PackageFeature",
     "PhoneNumber",
@@ -41,6 +50,7 @@ __all__ = [
     "ServiceCategory",
     "Tenant",
     "TenantStatus",
+    "Urgency",
     "User",
     "UserRole",
     "UserStatus",

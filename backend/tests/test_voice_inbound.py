@@ -15,8 +15,7 @@ from app.main import create_app
 from app.models.business import EmergencyPolicy
 from app.routers.voice import NOT_IN_SERVICE, PUTTING_THROUGH, UNAVAILABLE
 from app.voice import config as voice_config
-from app.voice.assistant import describe_hours
-from app.voice.config import OpeningSlot, VoiceConfig, VoiceConfigCache
+from app.voice.config import OpeningSlot, VoiceConfig, VoiceConfigCache, describe_hours
 from app.voice.vapi import VapiEnvelope, called_number, caller_number
 from tests.conftest import run_sql, signup
 

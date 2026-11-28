@@ -16,6 +16,7 @@ from app.middleware.request_context import REQUEST_ID_HEADER, RequestContextMidd
 from app.routers import auth, business, catalogue, engineers, health, voice
 from app.services.auth import AuthService
 from app.voice.config import VoiceConfigCache
+from app.voice.postcodes import validate_postcode
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.db = None
         app.state.auth = None
         app.state.voice_cache = VoiceConfigCache(settings.voice_config_cache_ttl_s)
+        app.state.validate_postcode = validate_postcode
         if settings.database_url is not None:
             db = Database(settings)
             await db.assert_rls_enforced()

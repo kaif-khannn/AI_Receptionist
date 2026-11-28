@@ -20,7 +20,7 @@ Postgres (Neon) · SQLAlchemy 2 · Alembic · pgvector. *Full DDL is added in Ph
 | Table | Key fields |
 |---|---|
 | tenants | id, name, slug, status, plan, ai_enabled (kill switch), created_at |
-| users | id, tenant_id, email (unique platform-wide, case-insensitive), password_hash (Argon2id), role, status, failed_login_count, locked_until |
+| users | id, tenant_id, email (unique platform-wide, case-insensitive), password_hash (scrypt, stdlib), role, status, failed_login_count, locked_until |
 | auth_sessions | id, tenant_id, user_id, current_jti (rotating refresh token), expires_at, revoked_at |
 | businesses | id, tenant_id, company_name, address, timezone, opening_hours, emergency_policy, transfer_number |
 | phone_numbers | id, tenant_id, provider, number_e164 (unique), fallback_number, status |

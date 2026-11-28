@@ -9,7 +9,9 @@ dependencies = [
     "pydantic[email]>=2.10",
     "pydantic-settings>=2.6",
     "structlog>=24.4",
-    "sentry-sdk[fastapi]>=2.19",
+    # 3.x removed send_default_pii and collects more personal data by default;
+    # upgrade deliberately with an explicit data_collection config.
+    "sentry-sdk[fastapi]>=2.19,<3",
     "sqlalchemy[asyncio]>=2.0.36",
     "asyncpg>=0.30",
     "alembic>=1.14",

@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.core.db import Database
 from app.models import Call, CallRouting
 from app.voice.config import VoiceConfig
+from app.voice.vapi import VapiMessage, called_number
 
 log = structlog.get_logger("voice")
 
@@ -66,3 +67,19 @@ async def resolve_call(db: Database, provider_call_id: str) -> tuple[uuid.UUID, 
             )
         ).first()
     return (row[0], row[1]) if row else None
+
+
+async def business_number(db: Database, message: VapiMessage) -> str | None:
+    """The business number a call is for: the dialled number on phone calls; for
+    browser (web) calls, the number linked to the saved assistant that took the call."""
+    number = called_number(message)
+    if number or message.call is None or not message.call.assistantId:
+        return number
+    async with db.system_session() as session:
+        row = (
+            await session.execute(
+                text("SELECT number_e164 FROM voice_resolve_assistant(:a)"),
+                {"a": message.call.assistantId},
+            )
+        ).first()
+    return str(row[0]) if row else None

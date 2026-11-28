@@ -24,7 +24,7 @@ from app.models import (
     Urgency,
 )
 from app.voice import vapi
-from app.voice.calls import PROVIDER, insert_call, resolve_call
+from app.voice.calls import PROVIDER, business_number, insert_call, resolve_call
 from app.voice.config import VoiceConfigCache
 from app.voice.control import CallControl
 from app.voice.safety import SAFETY_OVERRIDE, Hazard, detect_hazard
@@ -50,7 +50,7 @@ async def _resolve(
     resolved = await resolve_call(db, message.call.id)
     if resolved is not None:
         return resolved
-    number = vapi.called_number(message)
+    number = await business_number(db, message)
     config = await cache.get(db, number) if number else None
     if config is None:
         return None

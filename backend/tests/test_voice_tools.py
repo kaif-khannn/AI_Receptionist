@@ -465,3 +465,24 @@ def test_tool_failure_returns_safe_fallback(
         type(tool)(tool.name, tool.description, tool.args, boom, tool.writes),
     )
     assert call_tool(owner, "get_business_info") == FALLBACK
+
+
+@pytest.mark.db
+def test_web_call_resolves_business_from_saved_assistant(owner: TestClient, owner_url: str) -> None:
+    """Browser calls carry no phone number, only the saved assistant's ID."""
+    run_sql(
+        owner_url,
+        "UPDATE phone_numbers SET vapi_assistant_id = 'asst-123' WHERE number_e164 = :n",
+        params={"n": ABC_NUMBER},
+    )
+
+    def web_tool_call(assistant_id: str, call_id: str) -> dict[str, Any]:
+        body = tool_calls_body([("tc-1", "get_business_info", {})], call_id=call_id)
+        body["message"]["call"].update({"type": "webCall", "assistantId": assistant_id})
+        response = owner.post("/api/v1/voice/tool-calls", json=body, headers=AUTH)
+        result: dict[str, Any] = json.loads(response.json()["results"][0]["result"])
+        return result
+
+    assert web_tool_call("asst-123", "web-1")["company_name"] == "ABC Heating"
+    assert rows(owner_url, "SELECT provider_call_id, caller_e164 FROM calls") == [("web-1", None)]
+    assert web_tool_call("asst-unknown", "web-2") == NOT_AVAILABLE

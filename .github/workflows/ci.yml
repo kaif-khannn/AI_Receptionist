@@ -45,7 +45,7 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check .
       - run: ruff format --check .
-      - run: mypy app tests
+      - run: mypy app tests scripts
       - name: Create app role
         run: psql "$TEST_MIGRATIONS_DATABASE_URL" -c "CREATE ROLE app_user LOGIN PASSWORD 'app_ci'"
       - run: pytest

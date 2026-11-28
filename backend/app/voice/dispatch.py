@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.core.db import Database
 from app.models import Call, CallRouting, IdempotencyKey
 from app.voice import vapi
-from app.voice.calls import insert_call, resolve_call
+from app.voice.calls import business_number, insert_call, resolve_call
 from app.voice.config import VoiceConfigCache
 from app.voice.tools import REGISTRY, ToolContext
 from app.voice.tools.base import PostcodeValidator
@@ -43,7 +43,7 @@ async def _call_context(
         return None
     resolved = await resolve_call(db, message.call.id)
     if resolved is None:
-        number = vapi.called_number(message)
+        number = await business_number(db, message)
         config = await cache.get(db, number) if number else None
         if config is None or not config.ai_available:
             return None

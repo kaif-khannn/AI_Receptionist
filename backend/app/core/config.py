@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # Shared secret Vapi sends with every webhook ("Authorization: Bearer <secret>").
     # Voice routes answer 503 until it is set.
     vapi_webhook_secret: SecretStr | None = None
+    # Vapi PRIVATE API key. Only the setup scripts use it (to create/update assistants);
+    # the running API never calls Vapi's REST API.
+    vapi_api_key: SecretStr | None = None
     # Public HTTPS base URL Vapi reaches us on (tunnel URL locally), no trailing slash.
     public_base_url: str | None = Field(default=None, pattern=r"^https?://[^/\s]+(/[^\s]*)?$")
     voice_model_provider: str = "openai"

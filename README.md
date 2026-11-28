@@ -45,7 +45,7 @@ Open http://localhost:5173. Requests to `/api` and `/health` are proxied to the 
 # backend
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check .
-.\.venv\Scripts\python.exe -m mypy app tests
+.\.venv\Scripts\python.exe -m mypy app tests scripts
 .\.venv\Scripts\python.exe -m pytest
 
 # frontend

@@ -43,6 +43,7 @@ class VapiMonitor(_Lenient):
 class VapiCall(_Lenient):
     id: str
     type: str | None = None
+    assistantId: str | None = None
     monitor: VapiMonitor | None = None
     phoneNumber: VapiNumber | None = None
     customer: VapiCustomer | None = None

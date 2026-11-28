@@ -14,6 +14,7 @@ from app.voice.assistant import build_assistant
 from app.voice.calls import record_call
 from app.voice.config import VoiceConfig, VoiceConfigCache
 from app.voice.dispatch import handle_tool_calls
+from app.voice.events import handle_event
 
 log = structlog.get_logger("voice")
 
@@ -94,3 +95,13 @@ async def tool_calls(
     if message.type != "tool-calls":
         return {}
     return await handle_tool_calls(db, cache, message, request.app.state.validate_postcode)
+
+
+@router.post("/events")
+async def events(
+    envelope: vapi.VapiEnvelope, request: Request, db: DbDep, cache: VoiceCacheDep
+) -> dict[str, Any]:
+    """Vapi status updates, final transcripts (live safety check) and end-of-call
+    reports. Vapi ignores the response body."""
+    await handle_event(db, cache, envelope.message, request.app.state.call_control)
+    return {}

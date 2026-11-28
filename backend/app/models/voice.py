@@ -2,9 +2,12 @@
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
-from sqlalchemy import DateTime, String, UniqueConstraint, func
+from sqlalchemy import DateTime, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TenantOwned, Timestamps, UUIDPrimaryKey, tenant_fk
@@ -53,8 +56,59 @@ class Call(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_s: Mapped[int | None]
-    # Set at end of call (Phase 3c), e.g. lead_created, callback_requested, transferred.
+    # Set at end of call: see CallOutcome.
     outcome: Mapped[str | None] = mapped_column(String(30))
+    ended_reason: Mapped[str | None] = mapped_column(String(80))
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 4))
+    # Vapi live-control URL: a capability URL, never logged or returned by the API.
+    control_url: Mapped[str | None] = mapped_column(Text)
+    # Set once when the keyword detector forces the safety script into a live call.
+    safety_triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    transferred: Mapped[bool] = mapped_column(default=False, server_default="false")
+
+
+class CallOutcome(StrEnum):
+    EMERGENCY_ESCALATED = "emergency_escalated"
+    TRANSFERRED = "transferred"
+    BOOKING_CONFIRMED = "booking_confirmed"  # Phase 5
+    CALLBACK_REQUESTED = "callback_requested"
+    LEAD_CREATED = "lead_created"
+    INFORMATION_ONLY = "information_only"
+    FORWARDED_TO_FALLBACK = "forwarded_to_fallback"
+    MISSED = "missed"
+    FAILED = "failed"
+
+
+class Speaker(StrEnum):
+    CALLER = "caller"
+    AGENT = "agent"
+
+
+class TranscriptLine(UUIDPrimaryKey, TenantOwned, Base):
+    __tablename__ = "transcripts"
+    __table_args__ = (
+        UniqueConstraint("call_id", "seq"),
+        tenant_fk("call_id", "calls", ondelete="CASCADE"),
+    )
+
+    call_id: Mapped[uuid.UUID]
+    seq: Mapped[int]
+    speaker: Mapped[Speaker] = mapped_column(String(10))
+    content: Mapped[str] = mapped_column(Text)
+    offset_ms: Mapped[int | None]
+
+
+class CallSummary(UUIDPrimaryKey, TenantOwned, Base):
+    __tablename__ = "call_summaries"
+    __table_args__ = (
+        UniqueConstraint("call_id"),
+        tenant_fk("call_id", "calls", ondelete="CASCADE"),
+    )
+
+    call_id: Mapped[uuid.UUID]
+    summary: Mapped[str | None] = mapped_column(Text)
+    extracted_data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ProcessedWebhook(Base):

@@ -9,7 +9,10 @@ replay protection is: TLS + a secret only Vapi knows, and idempotency keyed by
 """
 
 import hmac
+from datetime import datetime
+from decimal import Decimal
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import Request
 from pydantic import BaseModel, ConfigDict
@@ -33,9 +36,14 @@ class VapiCustomer(_Lenient):
     number: str | None = None
 
 
+class VapiMonitor(_Lenient):
+    controlUrl: str | None = None
+
+
 class VapiCall(_Lenient):
     id: str
     type: str | None = None
+    monitor: VapiMonitor | None = None
     phoneNumber: VapiNumber | None = None
     customer: VapiCustomer | None = None
 
@@ -57,6 +65,19 @@ class VapiMessage(_Lenient):
     phoneNumber: VapiNumber | None = None
     customer: VapiCustomer | None = None
     toolCallList: list[VapiToolCall] = []
+    # status-update
+    status: str | None = None
+    # transcript
+    role: str | None = None
+    transcriptType: str | None = None
+    transcript: str | None = None
+    # end-of-call-report
+    endedReason: str | None = None
+    startedAt: datetime | None = None
+    endedAt: datetime | None = None
+    cost: Decimal | None = None
+    artifact: dict[str, Any] = {}
+    analysis: dict[str, Any] = {}
 
 
 class VapiEnvelope(_Lenient):
@@ -120,6 +141,18 @@ def tool_result(tool_call_id: str, result: str) -> dict[str, Any]:
 def tool_results(results: list[dict[str, Any]]) -> dict[str, Any]:
     """Vapi matches results by toolCallId. Always sent with HTTP 200."""
     return {"results": results}
+
+
+def control_url(message: VapiMessage) -> str | None:
+    """The call's live-control URL, only if it really points at Vapi (no SSRF)."""
+    url = message.call.monitor.controlUrl if message.call and message.call.monitor else None
+    if not url:
+        return None
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if parts.scheme != "https" or not (host == "vapi.ai" or host.endswith(".vapi.ai")):
+        return None
+    return url
 
 
 def mask_number(number: str | None) -> str | None:

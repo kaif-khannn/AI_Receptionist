@@ -7,8 +7,9 @@ from app.core.config import Settings
 from app.voice.config import VoiceConfig, describe_hours
 from app.voice.tools import REGISTRY
 
-# Status changes and the end-of-call report go to /voice/events (handled in Phase 3c).
-SERVER_MESSAGES = ["status-update", "end-of-call-report"]
+# Sent to /voice/events. This list replaces Vapi's default, so it must be complete.
+# Final caller transcripts feed the live gas/CO keyword check (decision D7).
+SERVER_MESSAGES = ["status-update", "end-of-call-report", 'transcript[transcriptType="final"]']
 
 
 def first_message(config: VoiceConfig) -> str:

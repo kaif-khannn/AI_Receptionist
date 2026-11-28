@@ -17,7 +17,17 @@ from app.models.engineer import Engineer, EngineerHours, EngineerService, Engine
 from app.models.outbox import IdempotencyKey, OutboxEvent
 from app.models.tenant import Tenant, TenantStatus
 from app.models.user import User, UserRole, UserStatus
-from app.models.voice import Call, CallRouting, PhoneNumber, PhoneNumberStatus, ProcessedWebhook
+from app.models.voice import (
+    Call,
+    CallOutcome,
+    CallRouting,
+    CallSummary,
+    PhoneNumber,
+    PhoneNumberStatus,
+    ProcessedWebhook,
+    Speaker,
+    TranscriptLine,
+)
 
 __all__ = [
     "AuditLog",
@@ -26,7 +36,9 @@ __all__ = [
     "Business",
     "BusinessHours",
     "Call",
+    "CallOutcome",
     "CallRouting",
+    "CallSummary",
     "Callback",
     "CallbackPriority",
     "Contact",
@@ -48,8 +60,10 @@ __all__ = [
     "Service",
     "ServiceArea",
     "ServiceCategory",
+    "Speaker",
     "Tenant",
     "TenantStatus",
+    "TranscriptLine",
     "Urgency",
     "User",
     "UserRole",

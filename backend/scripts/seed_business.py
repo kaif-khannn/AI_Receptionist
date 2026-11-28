@@ -14,6 +14,7 @@ import asyncio
 import getpass
 import secrets
 import sys
+from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -24,6 +25,8 @@ from app.core.db import create_engine
 from app.core.uk import normalise_uk_phone
 from app.main import create_app
 from scripts import _devnet  # noqa: F401  (optional DNS override)
+
+SECRETS_DIR = Path(__file__).resolve().parent.parent / ".secrets"
 
 DEMO_SERVICES: list[dict[str, Any]] = [
     {
@@ -177,6 +180,11 @@ def main() -> None:
     parser.add_argument("--transfer", help="Number for live transfers (e.g. owner's mobile)")
     parser.add_argument("--fallback", help="Number calls go to when the AI is switched off")
     parser.add_argument("--demo-catalogue", action="store_true", help="Add demo services")
+    parser.add_argument(
+        "--generate-password",
+        action="store_true",
+        help="Don't prompt: generate the owner password and save it under backend/.secrets/",
+    )
     args = parser.parse_args()
 
     settings = get_settings()
@@ -184,7 +192,11 @@ def main() -> None:
         sys.exit("Set DATABASE_URL and MIGRATIONS_DATABASE_URL in backend/.env")
     number = normalise_uk_phone(args.number)
 
-    password = getpass.getpass("Owner password (leave empty to generate one): ")
+    password = (
+        ""
+        if args.generate_password
+        else getpass.getpass("Owner password (leave empty to generate one): ")
+    )
     generated = not password
     password = password or secrets.token_urlsafe(18)
 
@@ -204,7 +216,17 @@ def main() -> None:
         _link_number(settings.migrations_database_url.get_secret_value(), tenant_id, number)
     )
     if generated:
-        print(f"\nGenerated owner password (shown once, store it safely): {password}")
+        # Written to a git-ignored file, never the console, so it can't end up in
+        # terminal scrollback, logs or chat transcripts.
+        print("\nGenerated owner password saved to", save_password(args.email, password))
+        print("Move it to a password manager, then delete the file.")
+
+
+def save_password(email: str, password: str) -> Path:
+    SECRETS_DIR.mkdir(exist_ok=True)
+    path = SECRETS_DIR / f"owner-password-{email}.txt"
+    path.write_text(password + "\n", encoding="utf-8")
+    return path
 
 
 if __name__ == "__main__":

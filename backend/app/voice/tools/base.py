@@ -50,17 +50,38 @@ class Tool:
     writes: bool  # writes are idempotent per tool call ID
 
     def schema(self) -> dict[str, Any]:
-        """OpenAI-style JSON schema for the model, without pydantic's titles."""
-        schema: dict[str, Any] = _strip_titles(self.args.model_json_schema())
+        """Flat OpenAI-style JSON schema for the model.
+
+        Vapi rejects ``$defs``/``$ref``, so referenced definitions (e.g. enums) are
+        inlined; ``anyOf [X, null]`` becomes plain ``X`` (the field is optional because
+        it isn't in ``required``); pydantic's titles are dropped.
+        """
+        raw = self.args.model_json_schema()
+        defs = raw.pop("$defs", {})
+        schema: dict[str, Any] = _simplify(raw, defs)
         return schema
 
 
-def _strip_titles(node: Any) -> Any:
-    if isinstance(node, dict):
-        return {k: _strip_titles(v) for k, v in node.items() if k != "title"}
+def _simplify(node: Any, defs: dict[str, Any]) -> Any:
     if isinstance(node, list):
-        return [_strip_titles(v) for v in node]
-    return node
+        return [_simplify(v, defs) for v in node]
+    if not isinstance(node, dict):
+        return node
+    if "$ref" in node:
+        target = defs[node["$ref"].rsplit("/", 1)[-1]]
+        merged = {**target, **{k: v for k, v in node.items() if k != "$ref"}}
+        return _simplify(merged, defs)
+    options = node.get("anyOf")
+    if isinstance(options, list):
+        non_null = [o for o in options if o != {"type": "null"}]
+        if len(non_null) == 1 and len(non_null) < len(options):
+            rest = {k: v for k, v in node.items() if k != "anyOf"}
+            return _simplify({**non_null[0], **rest}, defs)
+    return {
+        k: _simplify(v, defs)
+        for k, v in node.items()
+        if k != "title" and not (k == "default" and v is None)
+    }
 
 
 REGISTRY: dict[str, Tool] = {}

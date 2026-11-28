@@ -36,6 +36,13 @@ def test_format_pence(pence: int, text: str) -> None:
     assert format_pence(pence) == text
 
 
+def test_enum_arguments_are_inlined() -> None:
+    props = REGISTRY["create_lead"].schema()["properties"]
+    assert props["urgency"]["enum"] == ["routine", "soon", "urgent", "emergency"]
+    assert props["phone"]["type"] == "string"
+    assert REGISTRY["escalate_emergency"].schema()["required"] == ["kind", "details"]
+
+
 def test_tool_schemas_are_clean_for_the_model() -> None:
     assert set(REGISTRY) == {
         "get_business_info",
@@ -50,6 +57,8 @@ def test_tool_schemas_are_clean_for_the_model() -> None:
     for tool in REGISTRY.values():
         schema = json.dumps(tool.schema())
         assert '"title"' not in schema
+        # Vapi rejects $defs/$ref; nullable unions are flattened.
+        assert "$defs" not in schema and "$ref" not in schema and "anyOf" not in schema
         # Nothing lets the model choose a tenant or an internal ID.
         assert "tenant" not in schema and '"id"' not in schema
     assert {t.name for t in REGISTRY.values() if t.writes} == {

@@ -44,6 +44,23 @@ class Settings(BaseSettings):
 
     sentry_dsn: SecretStr | None = None
 
+    # ---- Voice (Vapi) ----
+    # Shared secret Vapi sends with every webhook ("Authorization: Bearer <secret>").
+    # Voice routes answer 503 until it is set.
+    vapi_webhook_secret: SecretStr | None = None
+    # Public HTTPS base URL Vapi reaches us on (tunnel URL locally), no trailing slash.
+    public_base_url: str | None = Field(default=None, pattern=r"^https?://[^/\s]+(/[^\s]*)?$")
+    voice_model_provider: str = "openai"
+    voice_model: str = "gpt-4o-mini"
+    # Per-number call-setup cache. Edits invalidate it immediately on this instance;
+    # the TTL bounds staleness when several instances run.
+    voice_config_cache_ttl_s: int = Field(default=60, ge=0, le=3600)
+
+    @field_validator("public_base_url")
+    @classmethod
+    def _strip_slash(cls, value: str | None) -> str | None:
+        return value.rstrip("/") if value else value
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:

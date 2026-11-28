@@ -15,6 +15,7 @@ from app.models.catalogue import (
 from app.models.engineer import Engineer, EngineerHours, EngineerService, EngineerTimeOff
 from app.models.tenant import Tenant, TenantStatus
 from app.models.user import User, UserRole, UserStatus
+from app.models.voice import Call, CallRouting, PhoneNumber, PhoneNumberStatus, ProcessedWebhook
 
 __all__ = [
     "AuditLog",
@@ -22,6 +23,8 @@ __all__ = [
     "Base",
     "Business",
     "BusinessHours",
+    "Call",
+    "CallRouting",
     "EmergencyPolicy",
     "Engineer",
     "EngineerHours",
@@ -29,7 +32,10 @@ __all__ = [
     "EngineerTimeOff",
     "Package",
     "PackageFeature",
+    "PhoneNumber",
+    "PhoneNumberStatus",
     "PriceType",
+    "ProcessedWebhook",
     "Service",
     "ServiceArea",
     "ServiceCategory",

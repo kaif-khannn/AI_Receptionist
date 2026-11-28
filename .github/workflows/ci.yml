@@ -76,10 +76,13 @@ jobs:
     needs: backend
     steps:
       - uses: actions/checkout@v5
+      # arm64: the staging server is an Oracle Ampere A1 (Arm) machine.
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: backend
+          platforms: linux/amd64,linux/arm64
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max

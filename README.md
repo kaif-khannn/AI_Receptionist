@@ -10,7 +10,7 @@ A multi-tenant SaaS that gives small UK heating and boiler companies an AI phone
 | `frontend/` | React + Vite + TypeScript + Tailwind owner dashboard |
 | `agent/` | Voice-agent prompts, tool schemas, conversation evaluations *(created in Phase 3)* |
 | `automation/` | Optional n8n workflow exports for client-specific integrations *(created when needed)* |
-| `infrastructure/` | Deployment configs *(created in Phase 9)* |
+| `infrastructure/` | Deployment configs: Oracle Always Free staging server ([runbook](infrastructure/oracle/README.md)) and its Docker stack |
 | `docs/` | Product and technical documentation, starting at [01_PRODUCT_REQUIREMENTS.md](docs/01_PRODUCT_REQUIREMENTS.md) |
 
 ## Local development (Windows)
@@ -64,7 +64,7 @@ npm run lint; npm run typecheck; npm run build
 | Environment | Hosting | Cost |
 |---|---|---|
 | local | Your PC (+ Cloudflare tunnel for voice webhooks) | Free |
-| staging | Free tiers (see [10_DEPLOYMENT_GUIDE.md](docs/10_DEPLOYMENT_GUIDE.md)) | Free |
+| staging | Oracle Always Free VM + Neon free (see [10_DEPLOYMENT_GUIDE.md](docs/10_DEPLOYMENT_GUIDE.md)) | Free |
 | production | Paid tiers, created when the first customer signs | Paid |
 
 ## Roadmap

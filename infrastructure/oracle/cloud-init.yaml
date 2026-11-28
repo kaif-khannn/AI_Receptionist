@@ -1,0 +1,87 @@
+#cloud-config
+# First-boot setup for the staging server on Oracle Cloud (Always Free Ampere A1,
+# Canonical Ubuntu 24.04 aarch64). Paste this file into "Advanced options →
+# Initialization script" when creating the instance. See README.md in this folder.
+#
+# It contains NO secrets on purpose: instance metadata is readable from the VM.
+# Tailscale login and the app's .env are done by hand after first boot.
+
+package_update: true
+package_upgrade: true
+
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - unattended-upgrades
+  - netfilter-persistent
+  - iptables-persistent
+
+users:
+  - default
+  # Used only by the GitHub Actions deploy job (over Tailscale). Its public key is
+  # added by hand: see README.md, step 5.
+  - name: deploy
+    shell: /bin/bash
+    lock_passwd: true
+
+write_files:
+  # Small logs: the boot volume is 50 GB and Docker logs grow forever by default.
+  - path: /etc/docker/daemon.json
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": { "max-size": "20m", "max-file": "5" },
+        "live-restore": true
+      }
+  - path: /etc/systemd/journald.conf.d/size.conf
+    content: |
+      [Journal]
+      SystemMaxUse=500M
+  # Security updates install automatically; reboot at 04:00 UK time if a kernel needs it.
+  - path: /etc/apt/apt.conf.d/52hvac-unattended
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+      Unattended-Upgrade::Remove-Unused-Dependencies "true";
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+runcmd:
+  - timedatectl set-timezone Europe/London
+
+  # 4 GB swap as a safety net against out-of-memory kills.
+  - fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  - echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+  # Oracle's Ubuntu image ships host iptables rules that reject everything except SSH,
+  # including traffic Docker forwards to containers. Open HTTP/HTTPS for Caddy (inserted
+  # just above the final REJECT rule) and drop the blanket FORWARD reject, since Docker
+  # manages its own forwarding rules. This runs BEFORE Docker is installed so the saved
+  # rules never contain Docker's chains. The OCI security list stays the outer firewall.
+  - |
+    pos=$(iptables -L INPUT --line-numbers | awk '$2 == "REJECT" {print $1; exit}')
+    for port in 443 80; do
+      iptables -I INPUT "${pos:-1}" -p tcp -m state --state NEW --dport "$port" -j ACCEPT
+    done
+    iptables -D FORWARD -j REJECT --reject-with icmp-host-prohibited || true
+    netfilter-persistent save
+
+  # Docker Engine + Compose plugin from Docker's official apt repository.
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  - chmod a+r /etc/apt/keyrings/docker.asc
+  - echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list
+  # Tailscale from its official apt repository (admin access without a public SSH port).
+  - curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/noble.noarmor.gpg -o /usr/share/keyrings/tailscale-archive-keyring.gpg
+  - curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/noble.tailscale-keyring.list -o /etc/apt/sources.list.d/tailscale.list
+  - apt-get update
+  - apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin tailscale
+  - usermod -aG docker deploy
+  - usermod -aG docker ubuntu
+  - systemctl enable --now docker tailscaled
+
+  # App directory, owned by the deploy user.
+  - install -d -o deploy -g deploy -m 0750 /opt/hvac

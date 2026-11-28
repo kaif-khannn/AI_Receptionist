@@ -36,7 +36,12 @@ def _request(method: str, path: str, key: str, body: dict[str, Any] | None = Non
     request = urllib.request.Request(  # noqa: S310 (fixed https host)
         f"{API}{path}",
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            # Vapi sits behind Cloudflare, which rejects urllib's default user-agent (1010).
+            "User-Agent": "hvac-receptionist-setup/1.0",
+        },
         method=method,
     )
     with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310

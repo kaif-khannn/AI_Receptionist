@@ -57,7 +57,8 @@ Generate random values with:
 ```bash
 .venv/Scripts/python.exe -m scripts.seed_business --email owner@client.example --company "Client Heating Ltd" --number "020 7946 0958" --transfer "07700 900123" --fallback "07700 900123"
 ```
-- Asks for the owner's password (or generates one and shows it once).
+- Asks for the owner's password, or with `--generate-password` creates one and saves it to
+  `backend/.secrets/` (git-ignored). Move it to a password manager, then delete the file.
 - Add `--demo-catalogue` only for test deployments. For real clients, enter their
   services, packages, hours and coverage through the API (the dashboard arrives in Phase 7).
 - `--number` is the number callers dial. Until a real phone number is bought, use an

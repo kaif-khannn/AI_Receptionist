@@ -102,7 +102,9 @@ def main() -> None:
         settings = Settings(public_base_url=url)  # .env plus this run's tunnel URL
         assistant_id = asyncio.run(sync(number, settings))
         print(
-            "\nReady. Vapi dashboard → Assistants → "
+            "\nReady. Test in your browser (needs VAPI_PUBLIC_KEY in .env):\n"
+            f"  http://localhost:{PORT}/dev/voice-test?assistant={assistant_id}\n"
+            "Or: Vapi dashboard → Assistants → "
             f"{assistant_id} → 'Talk to Assistant'.\nCtrl+C to stop."
         )
         api.wait()

@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     # Vapi PRIVATE API key. Only the setup scripts use it (to create/update assistants);
     # the running API never calls Vapi's REST API.
     vapi_api_key: SecretStr | None = None
+    # Vapi PUBLIC key (made for browsers). Only the local /dev/voice-test page uses it.
+    vapi_public_key: str | None = None
     # Public HTTPS base URL Vapi reaches us on (tunnel URL locally), no trailing slash.
     public_base_url: str | None = Field(default=None, pattern=r"^https?://[^/\s]+(/[^\s]*)?$")
     voice_model_provider: str = "openai"

@@ -30,3 +30,9 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Locally generated credentials (scripts.seed_business)
+.secrets/
+
+# Development mailbox (EMAIL_BACKEND=console)
+.mail/

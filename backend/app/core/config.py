@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     # Shared secret Vapi sends with every webhook ("Authorization: Bearer <secret>").
     # Voice routes answer 503 until it is set.
     vapi_webhook_secret: SecretStr | None = None
+    # Vapi PRIVATE API key. Only the setup scripts use it (to create/update assistants);
+    # the running API never calls Vapi's REST API.
+    vapi_api_key: SecretStr | None = None
+    # Vapi PUBLIC key (made for browsers). Only the local /dev/voice-test page uses it.
+    vapi_public_key: str | None = None
     # Public HTTPS base URL Vapi reaches us on (tunnel URL locally), no trailing slash.
     public_base_url: str | None = Field(default=None, pattern=r"^https?://[^/\s]+(/[^\s]*)?$")
     voice_model_provider: str = "openai"
@@ -55,6 +60,18 @@ class Settings(BaseSettings):
     # Per-number call-setup cache. Edits invalidate it immediately on this instance;
     # the TTL bounds staleness when several instances run.
     voice_config_cache_ttl_s: int = Field(default=60, ge=0, le=3600)
+
+    # ---- Email (owner notifications) ----
+    # "console" writes emails to MAIL_DIR and logs them (no account needed);
+    # "resend" sends through Resend's API (free tier: verify a sender domain first).
+    email_backend: Literal["console", "resend"] = "console"
+    resend_api_key: SecretStr | None = None
+    email_from: str = "AI Receptionist <onboarding@resend.dev>"
+    mail_dir: str = ".mail"
+
+    # ---- Worker ----
+    worker_poll_interval_s: float = Field(default=2.0, gt=0, le=60)
+    worker_max_attempts: int = Field(default=8, ge=1, le=50)
 
     @field_validator("public_base_url")
     @classmethod

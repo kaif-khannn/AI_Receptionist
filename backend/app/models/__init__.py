@@ -14,7 +14,13 @@ from app.models.catalogue import (
 )
 from app.models.crm import Callback, CallbackPriority, Contact, Lead, LeadStatus, Urgency
 from app.models.engineer import Engineer, EngineerHours, EngineerService, EngineerTimeOff
-from app.models.outbox import IdempotencyKey, OutboxEvent
+from app.models.outbox import (
+    EmailDelivery,
+    IdempotencyKey,
+    OutboxEvent,
+    OutboxStatus,
+    ScheduledRun,
+)
 from app.models.tenant import Tenant, TenantStatus
 from app.models.user import User, UserRole, UserStatus
 from app.models.voice import (
@@ -42,6 +48,7 @@ __all__ = [
     "Callback",
     "CallbackPriority",
     "Contact",
+    "EmailDelivery",
     "EmergencyPolicy",
     "Engineer",
     "EngineerHours",
@@ -51,12 +58,14 @@ __all__ = [
     "Lead",
     "LeadStatus",
     "OutboxEvent",
+    "OutboxStatus",
     "Package",
     "PackageFeature",
     "PhoneNumber",
     "PhoneNumberStatus",
     "PriceType",
     "ProcessedWebhook",
+    "ScheduledRun",
     "Service",
     "ServiceArea",
     "ServiceCategory",

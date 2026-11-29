@@ -39,6 +39,8 @@ class Business(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     # The AI only mentions Gas Safe registration once a platform admin has verified it.
     gas_safe_number: Mapped[str | None] = mapped_column(String(20))
     gas_safe_verified: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Call transcripts are deleted after this many days (docs/08_SECURITY_COMPLIANCE.md).
+    transcript_retention_days: Mapped[int] = mapped_column(default=90, server_default="90")
 
 
 class BusinessHours(UUIDPrimaryKey, TenantOwned, Base):

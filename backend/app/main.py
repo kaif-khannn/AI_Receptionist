@@ -13,7 +13,7 @@ from app.core.db import Database
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.middleware.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
-from app.routers import auth, business, catalogue, engineers, health, voice
+from app.routers import activity, auth, business, catalogue, dev, engineers, health, voice
 from app.services.auth import AuthService
 from app.voice.config import VoiceConfigCache
 from app.voice.control import send_control
@@ -81,6 +81,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(catalogue.router)
     app.include_router(engineers.router)
     app.include_router(voice.router)
+    app.include_router(activity.router)
+    app.include_router(dev.router)
     return app
 
 

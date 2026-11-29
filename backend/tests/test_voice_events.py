@@ -268,3 +268,34 @@ def test_outcomes(owner: TestClient, owner_url: str, setup: str, expected: str) 
 def test_events_for_unknown_calls_are_ignored(owner: TestClient, owner_url: str) -> None:
     event(owner, {"type": "end-of-call-report", "artifact": {}}, call_id="nobody")
     assert q(owner_url, "SELECT count(*) FROM call_summaries") == [(0,)]
+
+
+class _NoDatabase:
+    """Fails the test if an event handler touches the database."""
+
+    def __getattr__(self, name: str) -> Any:
+        raise AssertionError(f"database used: {name}")
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"type": 'transcript[transcriptType="final"]', "role": "user", "transcript": "Hi"},
+        {"type": "transcript", "transcriptType": "partial", "role": "user", "transcript": "gas"},
+        {"type": "status-update", "status": "ringing"},
+        {"type": "speech-update"},
+    ],
+)
+def test_routine_events_never_touch_the_database(message: dict[str, Any]) -> None:
+    """Every transcript line and most status changes cost no database round trip."""
+    import asyncio
+
+    from app.voice.config import VoiceConfigCache
+    from app.voice.events import handle_event
+
+    async def no_control(_url: str, _payload: dict[str, Any]) -> bool:
+        raise AssertionError("control used")
+
+    parsed = vapi.VapiMessage.model_validate({"call": {"id": "c"}, **message})
+    db: Any = _NoDatabase()
+    asyncio.run(handle_event(db, VoiceConfigCache(60), parsed, no_control))

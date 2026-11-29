@@ -137,7 +137,7 @@ async def _upsert_lead(
     """One lead per call. Later calls add detail; urgency only ever goes up."""
     service_id = None
     if service:
-        matches = await find_services(ctx.session, service)
+        matches = await find_services(ctx.session, service, best_only=True)
         service_id = matches[0].id if len(matches) == 1 else None
     lead = await _lead_for_call(ctx)
     if lead is None:
@@ -247,6 +247,11 @@ async def request_callback(ctx: ToolContext, args: CallbackArgs) -> dict[str, An
     "CO alarm. Logs an urgent alert for the team and returns the safety advice to give.",
     EmergencyArgs,
     writes=True,
+    # Said the instant the tool starts: safety advice must never wait on the database.
+    holding_phrase=(
+        "Please call the National Gas Emergency Service on 0800 111 999 straight away, "
+        "and get into fresh air."
+    ),
 )
 async def escalate_emergency(ctx: ToolContext, args: EmergencyArgs) -> dict[str, Any]:
     business = (await ctx.session.execute(select(Business))).scalar_one()

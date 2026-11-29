@@ -31,6 +31,8 @@ class PhoneNumber(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     status: Mapped[PhoneNumberStatus] = mapped_column(
         String(20), default=PhoneNumberStatus.ACTIVE, server_default=PhoneNumberStatus.ACTIVE
     )
+    # Saved Vapi assistant used for browser (web) calls to this business.
+    vapi_assistant_id: Mapped[str | None] = mapped_column(String(100), unique=True)
 
 
 class CallRouting(StrEnum):

@@ -8,6 +8,7 @@ tenant's entries; the TTL bounds staleness across several instances.
 
 import time
 import uuid
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import time as clock_time
 
@@ -93,13 +94,42 @@ def describe_hours(hours: tuple[OpeningSlot, ...]) -> str:
     return "\n".join(lines)
 
 
+@dataclass(frozen=True, slots=True)
+class CallRef:
+    """What every later webhook for a call needs. Never changes during a call."""
+
+    tenant_id: uuid.UUID
+    call_id: uuid.UUID
+    caller_e164: str | None
+
+
 class VoiceConfigCache:
-    """In-process cache: called number → VoiceConfig (or None for unknown numbers)."""
+    """In-process caches for the voice hot path (decision D12).
+
+    - called number -> VoiceConfig (or None for unknown numbers), with a TTL
+    - provider call ID -> CallRef, so a call's later webhooks skip the database lookup
+      (bounded; a call's tenant, row ID and caller never change)
+    """
+
+    MAX_CALLS = 2000
 
     def __init__(self, ttl_s: float) -> None:
         self._ttl = ttl_s
         self._now = time.monotonic  # replaceable in tests
         self._entries: dict[str, tuple[float, VoiceConfig | None]] = {}
+        self._calls: OrderedDict[str, CallRef] = OrderedDict()
+
+    def call(self, provider_call_id: str) -> CallRef | None:
+        ref = self._calls.get(provider_call_id)
+        if ref is not None:
+            self._calls.move_to_end(provider_call_id)
+        return ref
+
+    def remember_call(self, provider_call_id: str, ref: CallRef) -> None:
+        self._calls[provider_call_id] = ref
+        self._calls.move_to_end(provider_call_id)
+        while len(self._calls) > self.MAX_CALLS:
+            self._calls.popitem(last=False)
 
     async def get(self, db: Database, number_e164: str) -> VoiceConfig | None:
         hit = self._entries.get(number_e164)

@@ -27,15 +27,20 @@ Interactive spec: `/docs` (non-production). The frontend's TypeScript client is 
 | GET/POST/DELETE | /api/v1/engineers/{id}/time-off | Holidays, sickness | 2 ✅ |
 
 **Roles:** owner and manager can change configuration; engineer is read-only; the AI kill switch is owner-only. Other tenants' resources return 404.
-| POST | /api/v1/voice/inbound | Vapi assistant-request | 3 |
-| POST | /api/v1/voice/tool-calls | Vapi tool calls | 3 |
-| POST | /api/v1/voice/events | Vapi status / end-of-call | 3 |
-| GET | /api/v1/calls, /calls/{id} | Call history + transcript | 4 |
-| GET/POST/PATCH | /api/v1/leads | Leads | 4 |
-| GET/PATCH | /api/v1/callbacks | Callback tasks | 4 |
+| POST | /api/v1/voice/inbound | Vapi assistant-request | 3 ✅ |
+| POST | /api/v1/voice/tool-calls | Vapi tool calls | 3 ✅ |
+| POST | /api/v1/voice/events | Vapi status / end-of-call | 3 ✅ |
+| GET | /api/v1/calls, /calls/{id} | Call history + transcript | 44 ✅ |
+| GET/POST/PATCH | /api/v1/leads | Leads | 44 ✅ |
+| GET/PATCH | /api/v1/callbacks | Callback tasks | 44 ✅ |
 | POST | /api/v1/bookings/check | Availability | 5 |
 | POST/PATCH | /api/v1/bookings | Create / reschedule / cancel | 5 |
 | POST | /api/v1/integrations/calendar | Google Calendar OAuth | 5 |
 | POST | /api/v1/knowledge/upload | Upload document | 6 |
 | POST | /api/v1/knowledge/{id}/approve | Publish | 6 |
 | GET | /api/v1/dashboard/overview, /reports | Stats | 7 |
+
+## Lists and pagination (Phase 4)
+`GET /calls`, `/leads` and `/callbacks` return newest first (callbacks: urgent first, then
+oldest first) with `limit` (1-100, default 50) and `before=<timestamp>` for the next page.
+`GET /leads?status=…` and `GET /callbacks?status=open|done|cancelled` filter.

@@ -29,6 +29,15 @@ copy .env.example .env      # then edit .env
 
 API docs: http://localhost:8000/docs (disabled in production).
 
+### Worker (owner emails, daily report, retention)
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m app.worker
+```
+
+With `EMAIL_BACKEND=console` (default) emails are written to `backend/.mail/` instead of being sent.
+
 ### Frontend
 
 ```powershell
@@ -45,7 +54,7 @@ Open http://localhost:5173. Requests to `/api` and `/health` are proxied to the 
 # backend
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check .
-.\.venv\Scripts\python.exe -m mypy app tests
+.\.venv\Scripts\python.exe -m mypy app tests scripts
 .\.venv\Scripts\python.exe -m pytest
 
 # frontend
@@ -74,8 +83,8 @@ npm run lint; npm run typecheck; npm run build
 | 0 | Repo, tooling, CI, docs | ✅ Done |
 | 1 | Database, migrations, tenants + RLS, auth | ✅ Done |
 | 2 | Business onboarding: profile, services, packages, areas, engineers | ✅ Done |
-| 3 | Voice core: Vapi, tools, safety, transcripts, kill switch | — |
-| 4 | Leads + outbox worker: post-call processing, notifications | — |
+| 3 | Voice core: Vapi, tools, safety, transcripts, kill switch | ✅ Done (live browser test: see docs/11) |
+| 4 | Leads + outbox worker: post-call processing, notifications | ✅ Done |
 | 5 | Bookings, availability, calendar sync | — |
 | 6 | Knowledge engine | — |
 | 7 | Owner dashboard | — |

@@ -36,6 +36,25 @@ def test_format_pence(pence: int, text: str) -> None:
     assert format_pence(pence) == text
 
 
+def test_enum_arguments_are_inlined() -> None:
+    props = REGISTRY["create_lead"].schema()["properties"]
+    assert props["urgency"]["enum"] == ["routine", "soon", "urgent", "emergency"]
+    assert props["phone"]["type"] == "string"
+    assert REGISTRY["escalate_emergency"].schema()["required"] == ["kind", "details"]
+
+
+def test_service_word_scoring() -> None:
+    from app.models import Service
+    from app.voice.tools.base import _score, _words
+
+    install = Service(name="New boiler installation", description="New combi or system boiler")
+    service = Service(name="Boiler service", description="Annual gas boiler service")
+    words = _words("How much is a new combi boiler?")
+    assert words == {"new", "combi", "boiler", "is", "a"}
+    assert _score(words, install) > _score(words, service)
+    assert _words("Boilers") == {"boiler"}
+
+
 def test_tool_schemas_are_clean_for_the_model() -> None:
     assert set(REGISTRY) == {
         "get_business_info",
@@ -50,6 +69,8 @@ def test_tool_schemas_are_clean_for_the_model() -> None:
     for tool in REGISTRY.values():
         schema = json.dumps(tool.schema())
         assert '"title"' not in schema
+        # Vapi rejects $defs/$ref; nullable unions are flattened.
+        assert "$defs" not in schema and "$ref" not in schema and "anyOf" not in schema
         # Nothing lets the model choose a tenant or an internal ID.
         assert "tenant" not in schema and '"id"' not in schema
     assert {t.name for t in REGISTRY.values() if t.writes} == {
@@ -260,6 +281,30 @@ def test_prices_come_only_from_the_catalogue(owner: TestClient) -> None:
 
 
 @pytest.mark.db
+def test_service_search_ranks_by_matching_words(owner: TestClient) -> None:
+    """From the first live call: 'new combi boiler' must find the installation service,
+    whose description mentions combi boilers, not every service with 'boiler'."""
+    owner.patch(
+        f"/api/v1/services/{_service_id(owner, 'Boiler installation')}",
+        json={"description": "Supply and fit of a new combi or system boiler."},
+    )
+    start_call(owner)
+    result = call_tool(owner, "get_service_price", {"service": "new combi boiler"})
+    assert result["service"] == "Boiler installation"
+    assert result["prices"][0]["price"] == "from £1,850"
+    # A plain search lists every relevant service (best first); plurals match too.
+    boilers = call_tool(owner, "search_services", {"query": "boilers"}, tool_call_id="b")
+    assert [m["name"] for m in boilers["matches"]] == ["Boiler installation", "Boiler service"]
+
+
+def _service_id(client: TestClient, name: str) -> str:
+    service_id: str = next(
+        s["id"] for s in client.get("/api/v1/services").json() if s["name"] == name
+    )
+    return service_id
+
+
+@pytest.mark.db
 def test_compare_packages(owner: TestClient) -> None:
     start_call(owner)
     result = call_tool(owner, "compare_packages", {"service": "Boiler service"})
@@ -465,3 +510,40 @@ def test_tool_failure_returns_safe_fallback(
         type(tool)(tool.name, tool.description, tool.args, boom, tool.writes),
     )
     assert call_tool(owner, "get_business_info") == FALLBACK
+
+
+@pytest.mark.db
+def test_web_call_resolves_business_from_saved_assistant(owner: TestClient, owner_url: str) -> None:
+    """Browser calls carry no phone number, only the saved assistant's ID."""
+    run_sql(
+        owner_url,
+        "UPDATE phone_numbers SET vapi_assistant_id = 'asst-123' WHERE number_e164 = :n",
+        params={"n": ABC_NUMBER},
+    )
+
+    def web_tool_call(assistant_id: str, call_id: str) -> dict[str, Any]:
+        body = tool_calls_body([("tc-1", "get_business_info", {})], call_id=call_id)
+        body["message"]["call"].update({"type": "webCall", "assistantId": assistant_id})
+        response = owner.post("/api/v1/voice/tool-calls", json=body, headers=AUTH)
+        result: dict[str, Any] = json.loads(response.json()["results"][0]["result"])
+        return result
+
+    assert web_tool_call("asst-123", "web-1")["company_name"] == "ABC Heating"
+    assert rows(owner_url, "SELECT provider_call_id, caller_e164 FROM calls") == [("web-1", None)]
+    assert web_tool_call("asst-unknown", "web-2") == NOT_AVAILABLE
+
+
+@pytest.mark.db
+def test_assistant_waits_for_tool_results(owner: TestClient) -> None:
+    response = owner.post("/api/v1/voice/inbound", json=assistant_request(), headers=AUTH)
+    assistant = response.json()["assistant"]
+    assert "until that tool's result has come back" in assistant["model"]["messages"][0]["content"]
+    for tool in assistant["model"]["tools"]:
+        if tool["type"] != "function":
+            continue
+        [message] = tool["messages"]
+        if tool["function"]["name"] == "escalate_emergency":
+            assert "0800 111 999" in message["content"]  # safety first, no "let me check"
+        else:
+            assert message == {"type": "request-start", "content": "Let me check that for you."}
+    assert assistant["customerJoinTimeoutSeconds"] == 60

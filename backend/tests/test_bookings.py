@@ -119,7 +119,7 @@ def test_two_engineers_can_take_the_same_slot(owner: TestClient, owner_url: str)
     assert book(owner, option["start"], "book-1")["booked"] is True
     assert book(owner, option["start"], "book-2", phone="07911 123456")["booked"] is True
     assert q(owner_url, "SELECT count(DISTINCT engineer_id) FROM bookings") == [(2,)]
-    assert book(owner, option["start"], "book-3", phone="07911 654321")["booked"] is False
+    assert book(owner, option["start"], "book-3", phone="07911 123457")["booked"] is False
 
 
 def test_postcode_outside_coverage_is_not_booked(owner: TestClient, owner_url: str) -> None:  # noqa: F811

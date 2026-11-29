@@ -55,7 +55,7 @@ Generate random values with:
 
 ## 4. Business, catalogue and number
 ```bash
-.venv/Scripts/python.exe -m scripts.seed_business --email owner@client.example --company "Client Heating Ltd" --number "020 7946 0958" --transfer "07700 900123" --fallback "07700 900123"
+.venv/Scripts/python.exe -m scripts.seed_business --email owner@client.example --company "Client Heating Ltd" --number "020 7946 0958" --transfer "07911 123456" --fallback "07911 123456"
 ```
 - Asks for the owner's password, or reads it with `--password-file`, or with
   `--generate-password` creates one and saves it to

@@ -98,8 +98,8 @@ async def _outs(session: AsyncSession, bookings: list[Booking]) -> list[BookingO
     if not bookings:
         return []
     tz = await _tz(session)
-    services = dict((await session.execute(select(Service.id, Service.name))).tuples().all())
-    engineers = dict((await session.execute(select(Engineer.id, Engineer.name))).tuples().all())
+    services = {i: n for i, n in await session.execute(select(Service.id, Service.name))}
+    engineers = {i: n for i, n in await session.execute(select(Engineer.id, Engineer.name))}
     contacts = {
         c.id: c
         for c in (

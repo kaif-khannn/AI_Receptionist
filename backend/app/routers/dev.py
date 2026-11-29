@@ -118,6 +118,27 @@ _PAGE = """<!doctype html>
         tick = setInterval(() => {
           timerEl.textContent = ((Date.now() - started) / 1000).toFixed(0) + " s";
         }, 500);
+        // Check the microphone first, so a blocked mic gets a clear explanation.
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream.getTracks().forEach((t) => t.stop());
+          log("microphone: allowed", "ok");
+        } catch (e) {
+          const help = {
+            NotAllowedError: e.message && e.message.includes("system")
+              ? "Windows blocked it: Settings > Privacy & security > Microphone > turn on "
+                + "'Let desktop apps access your microphone', then restart the browser."
+              : "The browser blocked it: click the icon left of the address bar > "
+                + "Microphone > Allow, then reload.",
+            NotFoundError: "No microphone found: plug one in or check Windows sound input.",
+            NotReadableError: "Another app is using the microphone: close it and retry.",
+          }[e.name] || "";
+          log("microphone: " + e.name + " - " + e.message, "bad");
+          if (help) log(help, "bad");
+          setStatus("Microphone blocked", "bad");
+          startBtn.disabled = false; stopBtn.disabled = true; clearInterval(tick);
+          return;
+        }
         try { await vapi.start(ASSISTANT_ID); }
         catch (e) {
           log("start failed: " + (e && e.message ? e.message : JSON.stringify(e)), "bad");

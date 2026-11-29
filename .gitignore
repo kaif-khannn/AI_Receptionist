@@ -33,3 +33,6 @@ Thumbs.db
 
 # Locally generated credentials (scripts.seed_business)
 .secrets/
+
+# Development mailbox (EMAIL_BACKEND=console)
+.mail/

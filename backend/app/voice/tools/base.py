@@ -15,10 +15,10 @@ from typing import Any
 import phonenumbers
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, or_, select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Contact, Service
+from app.models import Service
+from app.services import contacts
 
 PostcodeValidator = Callable[[str], Awaitable[bool | None]]
 
@@ -175,27 +175,7 @@ async def upsert_contact(
     phone_e164: str | None,
     postcode: str | None,
 ) -> uuid.UUID:
-    """One contact per phone number per business. New details fill in, never erase."""
-    if phone_e164 is None:
-        contact = Contact(tenant_id=ctx.tenant_id, name=name, postcode=postcode)
-        ctx.session.add(contact)
-        await ctx.session.flush()
-        return contact.id
-    values = insert(Contact).values(
-        id=uuid.uuid7(),
-        tenant_id=ctx.tenant_id,
-        name=name,
-        phone_e164=phone_e164,
-        postcode=postcode,
+    """One contact per phone number per business (see app.services.contacts)."""
+    return await contacts.upsert_contact(
+        ctx.session, ctx.tenant_id, name=name, phone_e164=phone_e164, postcode=postcode
     )
-    stmt = values.on_conflict_do_update(
-        index_elements=[Contact.tenant_id, Contact.phone_e164],
-        index_where=Contact.phone_e164.is_not(None),
-        set_={
-            "name": func.coalesce(values.excluded.name, Contact.name),
-            "postcode": func.coalesce(values.excluded.postcode, Contact.postcode),
-            "updated_at": func.now(),
-        },
-    ).returning(Contact.id)
-    contact_id: uuid.UUID = (await ctx.session.execute(stmt)).scalar_one()
-    return contact_id

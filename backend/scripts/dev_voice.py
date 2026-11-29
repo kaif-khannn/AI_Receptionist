@@ -4,10 +4,11 @@
 
 1. Starts a Cloudflare quick tunnel (free, no account) to http://localhost:8000.
 2. Starts the API with PUBLIC_BASE_URL set to the tunnel's https address.
-3. Updates the business's saved Vapi assistant to point at that address.
+3. Starts the worker (owner emails go to backend/.mail/ by default).
+4. Updates the business's saved Vapi assistant to point at that address.
 Then open the Vapi dashboard and click "Talk to Assistant". Ctrl+C stops everything.
 
-The tunnel address changes every run; step 3 keeps Vapi in step automatically.
+The tunnel address changes every run; step 4 keeps Vapi in step automatically.
 """
 
 import argparse
@@ -94,6 +95,8 @@ def main() -> None:
     print(f"Tunnel: {url}")
     env = {**os.environ, "PUBLIC_BASE_URL": url, "PORT": str(PORT)}
     api = subprocess.Popen([sys.executable, "-m", "scripts.run_api"], env=env)
+    # Owner emails for test calls land in backend/.mail/ (EMAIL_BACKEND=console).
+    worker = subprocess.Popen([sys.executable, "-m", "scripts.run_worker"], env=env)
     try:
         _wait_ready()
         settings = Settings(public_base_url=url)  # .env plus this run's tunnel URL
@@ -106,6 +109,7 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        worker.terminate()
         api.terminate()
         tunnel.terminate()
 

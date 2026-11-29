@@ -90,6 +90,17 @@ Test script (all should hold):
 
 Afterwards check the call record, transcript, lead/callback and outcome in the database.
 
+## 6b. Owner emails (worker)
+Run the worker alongside the API (it sends the call summaries, urgent emergency alerts,
+the 07:00 daily report, and deletes transcripts after the retention period):
+```bash
+.venv/Scripts/python.exe -m app.worker
+```
+Until the client has a sending domain, keep `EMAIL_BACKEND=console`: emails land in
+`backend/.mail/`. For real sending: create a Resend account in the client's name, verify
+their domain, then set `EMAIL_BACKEND=resend`, `RESEND_API_KEY` and `EMAIL_FROM`.
+Alerts go to the business email if set, otherwise to every owner login.
+
 ## 7. Kill switch
 Owners can switch the AI off (`PUT /api/v1/business/ai`). Calls then go straight to
 the fallback number. Test it once per client.

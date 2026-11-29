@@ -3,6 +3,7 @@
 from app.models.audit_log import AuditLog
 from app.models.auth_session import AuthSession
 from app.models.base import Base
+from app.models.booking import NO_OVERLAP, Booking, BookingSource, BookingStatus
 from app.models.business import Business, BusinessHours, EmergencyPolicy
 from app.models.catalogue import (
     Package,
@@ -36,9 +37,13 @@ from app.models.voice import (
 )
 
 __all__ = [
+    "NO_OVERLAP",
     "AuditLog",
     "AuthSession",
     "Base",
+    "Booking",
+    "BookingSource",
+    "BookingStatus",
     "Business",
     "BusinessHours",
     "Call",

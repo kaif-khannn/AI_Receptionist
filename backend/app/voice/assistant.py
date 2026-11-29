@@ -57,14 +57,27 @@ compare_packages return. Quote prices exactly as given.
 - Phone numbers: offer to use the number they're calling from; read any other number \
 back digit by digit before saving it.
 - Save every real enquiry with create_lead. Use request_callback when the team needs to \
-call them back. You cannot book appointments yet: take their preferred time and \
-arrange a callback.
+call them back.
+- Booking a visit: call check_availability and offer only the times it returns. Before \
+book_appointment, confirm their name, number, first line of address and postcode. Pass \
+the chosen option's start value exactly. Only say it is booked when book_appointment \
+returns booked: true, then read back the day, time and address. Emergencies are never \
+booked: use escalate_emergency.
 - If a tool says it didn't work, apologise and offer a callback. Never guess.{transfer}
 
 {gas_safe}
 
+Now: {_now_template(config.timezone)} ({config.timezone}). Use this for "today", \
+"tomorrow" and dates.
+
 Opening hours ({config.timezone}):
 {describe_hours(config.hours)}"""
+
+
+def _now_template(tz: str) -> str:
+    """Vapi fills this in when each call starts (LiquidJS), so a saved assistant never
+    goes stale: e.g. 'Monday 07 December 2026, 09:15'."""
+    return '{{"now" | date: "%A %d %B %Y, %H:%M", "' + tz + '"}}'
 
 
 def _tools(config: VoiceConfig, base_url: str, auth: dict[str, str]) -> list[dict[str, Any]]:

@@ -55,11 +55,13 @@ Generate random values with:
 
 ## 4. Business, catalogue and number
 ```bash
-.venv/Scripts/python.exe -m scripts.seed_business --email owner@client.example --company "Client Heating Ltd" --number "020 7946 0958" --transfer "07700 900123" --fallback "07700 900123"
+.venv/Scripts/python.exe -m scripts.seed_business --email owner@client.example --company "Client Heating Ltd" --number "020 7946 0958" --transfer "07911 123456" --fallback "07911 123456"
 ```
-- Asks for the owner's password, or with `--generate-password` creates one and saves it to
+- Asks for the owner's password, or reads it with `--password-file`, or with
+  `--generate-password` creates one and saves it to
   `backend/.secrets/` (git-ignored). Move it to a password manager, then delete the file.
-- Add `--demo-catalogue` only for test deployments. For real clients, enter their
+- Add `--demo-catalogue` only for test deployments (it also adds a demo engineer so test
+  bookings work). For real clients, enter their
   services, packages, hours and coverage through the API (the dashboard arrives in Phase 7).
 - `--number` is the number callers dial. Until a real phone number is bought, use an
   Ofcom drama number such as `020 7946 0958`; browser test calls don't need a real one.

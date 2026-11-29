@@ -42,6 +42,7 @@ Owner dashboard (React, Cloudflare Pages) ──► FastAPI REST API
 | D10 | **Free tiers for testing, paid tiers at first customer** | Pre-revenue cost control |
 | D11 | **Staging API on an Oracle Always Free A1 VM; database stays on Neon** | An always-on public HTTPS endpoint for Vapi webhooks at no cost. Keeping Neon makes staging match production and keeps the VM stateless (rebuildable in ~30 min). Self-hosting Postgres on the VM is the fallback only if D12 measurements fail |
 | D12 | **The voice hot path must not wait on a cold database** | Neon free compute sleeps after ~5 min idle (first query ~0.5–1 s). (a) `assistant-request` is answered from an in-memory per-tenant config cache, invalidated when the owner edits settings; (b) call start fires a background `SELECT 1` so Neon is awake before the first tool call; (c) Phase 3 measures time-to-greeting and first tool reply with a sleeping database. No 24/7 keep-alive ping (it would exhaust free compute hours). Production disables scale-to-zero on Neon's paid plan |
+| D13 | **No slot-holds table: the exclusion constraint is the only booking guard** | Offering times holds nothing; `book_appointment` re-checks the slot and inserts, and the constraint makes overlapping confirmed bookings impossible. A caller who loses a race is offered the next free times. Simpler than expiring holds, and correct under concurrency |
 
 ## Trust boundaries
 1. **Public internet → API**: dashboard requests carry an auth cookie; tenant is derived server-side, never from the client.

@@ -127,6 +127,30 @@ def _sign_in(client: TestClient, email: str, company: str, password: str) -> str
     return tenant_id
 
 
+def _demo_engineer(client: TestClient) -> None:
+    """One engineer who does every service, on the demo opening hours (for bookings)."""
+    if _ok(client.get("/api/v1/engineers"), "List engineers"):
+        print("Engineers already set up; leaving them unchanged")
+        return
+    services = _ok(client.get("/api/v1/services"), "List services")
+    hours = [
+        {"weekday": h["weekday"], "starts_at": h["opens_at"], "ends_at": h["closes_at"]}
+        for h in DEMO_HOURS
+    ]
+    _ok(
+        client.post(
+            "/api/v1/engineers",
+            json={
+                "name": "Demo Engineer",
+                "service_ids": [s["id"] for s in services],
+                "hours": hours,
+            },
+        ),
+        "Add engineer",
+    )
+    print("Added a demo engineer for every service (bookable on the demo opening hours)")
+
+
 def _demo_catalogue(client: TestClient) -> None:
     existing = _ok(client.get("/api/v1/services"), "List services")
     if existing:
@@ -181,6 +205,11 @@ def main() -> None:
     parser.add_argument("--fallback", help="Number calls go to when the AI is switched off")
     parser.add_argument("--demo-catalogue", action="store_true", help="Add demo services")
     parser.add_argument(
+        "--password-file",
+        type=Path,
+        help="Read the owner's password from this file (e.g. one in backend/.secrets/)",
+    )
+    parser.add_argument(
         "--generate-password",
         action="store_true",
         help="Don't prompt: generate the owner password and save it under backend/.secrets/",
@@ -192,11 +221,12 @@ def main() -> None:
         sys.exit("Set DATABASE_URL and MIGRATIONS_DATABASE_URL in backend/.env")
     number = normalise_uk_phone(args.number)
 
-    password = (
-        ""
-        if args.generate_password
-        else getpass.getpass("Owner password (leave empty to generate one): ")
-    )
+    if args.password_file:
+        password = args.password_file.read_text(encoding="utf-8").strip()
+    elif args.generate_password:
+        password = ""
+    else:
+        password = getpass.getpass("Owner password (leave empty to generate one): ")
     generated = not password
     password = password or secrets.token_urlsafe(18)
 
@@ -211,6 +241,7 @@ def main() -> None:
         _ok(client.patch("/api/v1/business", json=profile), "Update business profile")
         if args.demo_catalogue:
             _demo_catalogue(client)
+            _demo_engineer(client)
 
     asyncio.run(
         _link_number(settings.migrations_database_url.get_secret_value(), tenant_id, number)

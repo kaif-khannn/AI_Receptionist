@@ -110,6 +110,7 @@ async def daily_report(
         f"Missed / failed:       {failed}",
         f"Forwarded (AI off):    {n(CallOutcome.FORWARDED_TO_FALLBACK)}",
         f"New enquiries:         {leads}",
+        f"Bookings made:         {n(CallOutcome.BOOKING_CONFIRMED)}",
         f"Callbacks requested:   {n(CallOutcome.CALLBACK_REQUESTED)}",
         f"Transferred to you:    {n(CallOutcome.TRANSFERRED)}",
         f"Emergencies:           {emergencies}",

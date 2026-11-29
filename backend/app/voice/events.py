@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import Database
 from app.models import (
+    Booking,
+    BookingStatus,
     Call,
     Callback,
     CallOutcome,
@@ -281,6 +283,15 @@ async def _outcome(session: AsyncSession, call: Call) -> CallOutcome:
     ).scalar_one_or_none()
     if lead is not None and lead.urgency == Urgency.EMERGENCY:
         return CallOutcome.EMERGENCY_ESCALATED
+    booked = (
+        await session.execute(
+            select(Booking.id).where(
+                Booking.call_id == call.id, Booking.status == BookingStatus.CONFIRMED
+            )
+        )
+    ).first()
+    if booked is not None:
+        return CallOutcome.BOOKING_CONFIRMED
     if call.transferred:
         return CallOutcome.TRANSFERRED
     has_callback = (

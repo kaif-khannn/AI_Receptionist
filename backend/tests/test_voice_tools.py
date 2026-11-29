@@ -55,6 +55,13 @@ def test_service_word_scoring() -> None:
     assert _words("Boilers") == {"boiler"}
 
 
+def test_empty_contact_details_are_stored_as_missing() -> None:
+    from app.voice.tools.capture import LeadArgs
+
+    args = LeadArgs.model_validate({"name": "  ", "phone": "", "postcode": "", "summary": "abc"})
+    assert (args.name, args.phone, args.postcode) == (None, None, None)
+
+
 def test_tool_schemas_are_clean_for_the_model() -> None:
     assert set(REGISTRY) == {
         "get_business_info",

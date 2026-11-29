@@ -62,6 +62,12 @@ class _Contact(ToolArgs):
     )
     postcode: str | None = Field(default=None, max_length=12, description="Full UK postcode.")
 
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str | None) -> str | None:
+        # Models sometimes send "" for an unknown name: store nothing rather than blank.
+        return value or None
+
     @field_validator("phone")
     @classmethod
     def _phone(cls, value: str | None) -> str | None:

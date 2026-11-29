@@ -83,7 +83,9 @@ _PAGE = """<!doctype html>
   } else {
     let Vapi;
     try {
-      Vapi = (await import(__SDK_URL__)).default;
+      // The SDK is CommonJS; jsDelivr's ESM wrapper nests its default export one level.
+      const mod = await import(__SDK_URL__);
+      Vapi = typeof mod.default === "function" ? mod.default : mod.default.default;
     } catch (e) {
       setStatus("Couldn't load the Vapi SDK", "bad"); log(String(e), "bad");
     }

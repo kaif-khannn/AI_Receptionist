@@ -33,8 +33,8 @@ Interactive spec: `/docs` (non-production). The frontend's TypeScript client is 
 | GET | /api/v1/calls, /calls/{id} | Call history + transcript | 44 ✅ |
 | GET/POST/PATCH | /api/v1/leads | Leads | 44 ✅ |
 | GET/PATCH | /api/v1/callbacks | Callback tasks | 44 ✅ |
-| POST | /api/v1/bookings/check | Availability | 5 |
-| POST/PATCH | /api/v1/bookings | Create / reschedule / cancel | 5 |
+| POST | /api/v1/bookings/check | Availability | 5 ✅ |
+| GET/POST/PATCH | /api/v1/bookings | List / create / reschedule / cancel / complete | 5 ✅ |
 | POST | /api/v1/integrations/calendar | Google Calendar OAuth | 5 |
 | POST | /api/v1/knowledge/upload | Upload document | 6 |
 | POST | /api/v1/knowledge/{id}/approve | Publish | 6 |

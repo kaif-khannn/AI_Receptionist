@@ -85,7 +85,7 @@ npm run lint; npm run typecheck; npm run build
 | 2 | Business onboarding: profile, services, packages, areas, engineers | ✅ Done |
 | 3 | Voice core: Vapi, tools, safety, transcripts, kill switch | ✅ Done (live browser test: see docs/11) |
 | 4 | Leads + outbox worker: post-call processing, notifications | ✅ Done |
-| 5 | Bookings, availability, calendar sync | — |
+| 5 | Bookings, availability, calendar sync | ✅ Bookings + availability (calendar sync pending) |
 | 6 | Knowledge engine | — |
 | 7 | Owner dashboard | — |
 | 8 | Security + QA hardening | — |

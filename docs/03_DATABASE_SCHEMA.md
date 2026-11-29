@@ -35,8 +35,7 @@ Postgres (Neon) · SQLAlchemy 2 · Alembic · pgvector. *Full DDL is added in Ph
 | call_summaries | id, tenant_id, call_id, summary, extracted_data (JSONB) |
 | engineers | id, tenant_id, name, phone_e164, capabilities, active |
 | working_hours / time_off | id, tenant_id, engineer_id, … |
-| bookings | id, tenant_id, lead_id, engineer_id, service_id, `during tstzrange`, status |
-| slot_holds | id, tenant_id, engineer_id, `during`, call_id, expires_at |
+| bookings | id, tenant_id, engineer_id, service_id, contact_id, lead_id, call_id, `during tstzrange`, status (confirmed/cancelled/completed), address_line1, postcode, notes, source (voice/dashboard). No slot-holds table (D13) |
 | callbacks | id, tenant_id, contact_id, call_id, reason, due_at, status |
 | knowledge_documents | id, tenant_id, title, category, version, status (draft/approved/archived), source |
 | knowledge_chunks | id, tenant_id, document_id, content, embedding vector, metadata |

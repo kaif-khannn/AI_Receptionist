@@ -65,6 +65,8 @@ def test_tool_schemas_are_clean_for_the_model() -> None:
         "create_lead",
         "request_callback",
         "escalate_emergency",
+        "check_availability",
+        "book_appointment",
     }
     for tool in REGISTRY.values():
         schema = json.dumps(tool.schema())
@@ -77,6 +79,7 @@ def test_tool_schemas_are_clean_for_the_model() -> None:
         "create_lead",
         "request_callback",
         "escalate_emergency",
+        "book_appointment",
     }
 
 

@@ -16,6 +16,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    Booking,
+    BookingSource,
+    BookingStatus,
     Business,
     Call,
     Callback,
@@ -23,6 +26,7 @@ from app.models import (
     CallSummary,
     Contact,
     EmailDelivery,
+    Engineer,
     Lead,
     Service,
     TranscriptLine,
@@ -31,6 +35,7 @@ from app.models import (
     UserStatus,
 )
 from app.notify.email import EmailMessage, EmailSender
+from app.scheduling.availability import describe
 from app.voice.tools.base import national
 
 log = structlog.get_logger("worker")
@@ -171,6 +176,21 @@ async def call_completed(ctx: EventContext) -> None:
             f"When:     {lead.preferred_time or 'not given'}",
             f"Notes:    {lead.summary or '-'}",
         ]
+    bookings = (
+        await session.execute(
+            select(Booking, Engineer.name)
+            .join(Engineer, Engineer.id == Booking.engineer_id)
+            .where(Booking.call_id == call.id, Booking.status == BookingStatus.CONFIRMED)
+        )
+    ).all()
+    for booking, engineer_name in bookings:
+        body += [
+            "",
+            "BOOKING",
+            f"When:     {describe(booking.starts_at, tz)}",
+            f"Address:  {booking.address_line1 or '-'}, {booking.postcode or '-'}",
+            f"Engineer: {engineer_name}",
+        ]
     for cb in callbacks:
         body += [
             "",
@@ -241,8 +261,46 @@ async def nothing(_: EventContext) -> None:
     """Covered by another event (e.g. the call.completed summary)."""
 
 
+async def booking_created(ctx: EventContext) -> None:
+    """Workflow 3: tell the owner straight away (calendar sync comes later)."""
+    session = ctx.session
+    booking = await session.get(Booking, uuid.UUID(ctx.payload["booking_id"]))
+    if booking is None:
+        return
+    business = (await session.execute(select(Business))).scalar_one()
+    service = await session.get(Service, booking.service_id)
+    engineer = await session.get(Engineer, booking.engineer_id)
+    contact = await session.get(Contact, booking.contact_id)
+    when = describe(booking.starts_at, business.timezone)
+    who = (contact.name if contact and contact.name else None) or phone(
+        contact.phone_e164 if contact else None
+    )
+    subject = f"New booking: {service.name if service else 'visit'}, {when} - {who}"
+    body = [
+        f"{business.company_name}: new booking"
+        + (" made by your AI receptionist" if booking.source == BookingSource.VOICE else ""),
+        "",
+        f"When:     {when} ({service.default_duration_min if service else '?'} min)",
+        f"Service:  {service.name if service else '-'}",
+        f"Engineer: {engineer.name if engineer else '-'}",
+        f"Customer: {contact.name if contact and contact.name else 'not given'}",
+        f"Number:   {phone(contact.phone_e164 if contact else None)}",
+        f"Address:  {booking.address_line1 or '-'}, {booking.postcode or '-'}",
+        f"Notes:    {booking.notes or '-'}",
+        "",
+        "-- Sent by your AI receptionist",
+    ]
+    await send_once(
+        ctx,
+        f"booking:{booking.id}",
+        "booking.created",
+        EmailMessage(await recipients(session), subject, "\n".join(body)),
+    )
+
+
 HANDLERS: dict[str, Handler] = {
     "call.completed": call_completed,
+    "booking.created": booking_created,
     "emergency.escalated": emergency_escalated,
     "lead.saved": nothing,
     "callback.requested": nothing,

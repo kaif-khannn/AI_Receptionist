@@ -46,7 +46,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. Requests to `/api` and `/health` are proxied to the backend.
+Open http://localhost:5173 and sign in (or create a business). Requests to `/api` and `/health` are proxied to the backend, so the dashboard and API share one origin and the login cookie works.
 
 ### Checks (same as CI)
 
@@ -87,6 +87,6 @@ npm run lint; npm run typecheck; npm run build
 | 4 | Leads + outbox worker: post-call processing, notifications | ✅ Done |
 | 5 | Bookings, availability, calendar sync | ✅ Bookings + availability (calendar sync pending) |
 | 6 | Knowledge engine | — |
-| 7 | Owner dashboard | — |
+| 7 | Owner dashboard | ✅ Done (hosting on Cloudflare Pages pending) |
 | 8 | Security + QA hardening | — |
 | 9 | Production deployment + pilot | — |

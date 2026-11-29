@@ -292,8 +292,9 @@ def test_service_search_ranks_by_matching_words(owner: TestClient) -> None:
     result = call_tool(owner, "get_service_price", {"service": "new combi boiler"})
     assert result["service"] == "Boiler installation"
     assert result["prices"][0]["price"] == "from £1,850"
+    # A plain search lists every relevant service (best first); plurals match too.
     boilers = call_tool(owner, "search_services", {"query": "boilers"}, tool_call_id="b")
-    assert len(boilers["matches"]) == 2  # plural matches too; equal scores both returned
+    assert [m["name"] for m in boilers["matches"]] == ["Boiler installation", "Boiler service"]
 
 
 def _service_id(client: TestClient, name: str) -> str:

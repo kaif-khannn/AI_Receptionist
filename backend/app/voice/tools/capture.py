@@ -137,7 +137,7 @@ async def _upsert_lead(
     """One lead per call. Later calls add detail; urgency only ever goes up."""
     service_id = None
     if service:
-        matches = await find_services(ctx.session, service)
+        matches = await find_services(ctx.session, service, best_only=True)
         service_id = matches[0].id if len(matches) == 1 else None
     lead = await _lead_for_call(ctx)
     if lead is None:

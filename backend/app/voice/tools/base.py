@@ -135,7 +135,9 @@ async def active_service_names(session: AsyncSession) -> list[str]:
     return list(rows.scalars())
 
 
-async def find_services(session: AsyncSession, query: str) -> list[Service]:
+async def find_services(
+    session: AsyncSession, query: str, *, best_only: bool = False
+) -> list[Service]:
     """Active services matching what the caller asked for, best match first.
 
     Exact name, then name/description containing the phrase, then any significant word.
@@ -164,14 +166,17 @@ async def find_services(session: AsyncSession, query: str) -> list[Service]:
     )
     if contains:
         return list(contains)
-    # Word match, best-scoring services only: "new combi boiler" should find "New boiler
-    # installation" (description mentions combi) rather than every service with "boiler".
+    # Word match, best first. best_only (for prices) keeps only the top score, so
+    # "new combi boiler" finds "New boiler installation" (its description mentions combi)
+    # rather than every service with "boiler"; a plain search lists all relevant ones.
     words = _words(q)
     if not words:
         return []
     scored = [(_score(words, s), s) for s in (await session.execute(base)).scalars()]
-    best = max((score for score, _ in scored), default=0)
-    return [s for score, s in scored if score == best] if best > 0 else []
+    scored = sorted((p for p in scored if p[0] > 0), key=lambda p: -p[0])
+    if best_only and scored:
+        return [s for score, s in scored if score == scored[0][0]]
+    return [s for _, s in scored]
 
 
 _STOPWORDS = frozenset(

@@ -128,7 +128,7 @@ async def _service_packages(
     ctx: ToolContext, query: str
 ) -> tuple[Service | None, list[Package], dict[str, Any] | None]:
     """Resolve one service and its active packages, or a result asking to clarify."""
-    matches = await find_services(ctx.session, query)
+    matches = await find_services(ctx.session, query, best_only=True)
     if not matches:
         return (
             None,

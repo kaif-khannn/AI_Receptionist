@@ -495,3 +495,16 @@ def test_web_call_resolves_business_from_saved_assistant(owner: TestClient, owne
     assert web_tool_call("asst-123", "web-1")["company_name"] == "ABC Heating"
     assert rows(owner_url, "SELECT provider_call_id, caller_e164 FROM calls") == [("web-1", None)]
     assert web_tool_call("asst-unknown", "web-2") == NOT_AVAILABLE
+
+
+@pytest.mark.db
+def test_assistant_waits_for_tool_results(owner: TestClient) -> None:
+    response = owner.post("/api/v1/voice/inbound", json=assistant_request(), headers=AUTH)
+    assistant = response.json()["assistant"]
+    assert "until that tool's result has come back" in assistant["model"]["messages"][0]["content"]
+    for tool in assistant["model"]["tools"]:
+        if tool["type"] == "function":
+            assert tool["messages"] == [
+                {"type": "request-start", "content": "Let me check that for you."}
+            ]
+    assert assistant["customerJoinTimeoutSeconds"] == 60

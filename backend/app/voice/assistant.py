@@ -7,6 +7,9 @@ from app.core.config import Settings
 from app.voice.config import VoiceConfig, describe_hours
 from app.voice.tools import REGISTRY
 
+# Spoken while a tool runs.
+HOLDING_PHRASE = "Let me check that for you."
+
 # Sent to /voice/events. This list replaces Vapi's default, so it must be complete.
 # Final caller transcripts feed the live gas/CO keyword check (decision D7).
 SERVER_MESSAGES = ["status-update", "end-of-call-report", 'transcript[transcriptType="final"]']
@@ -45,6 +48,9 @@ and windows, and to leave the property if they feel unwell. Never give boiler \
 troubleshooting steps and never tell anyone to open a boiler.
 
 USING TOOLS:
+- Never say the answer to anything a tool checks (prices, services, coverage, saved \
+details) until that tool's result has come back. Say only that you're checking, then \
+answer from the result.
 - Services, prices and packages: only what search_services, get_service_price and \
 compare_packages return. Quote prices exactly as given.
 - Coverage: read the postcode back, then call check_service_area.
@@ -71,6 +77,8 @@ def _tools(config: VoiceConfig, base_url: str, auth: dict[str, str]) -> list[dic
                 "parameters": t.schema(),
             },
             "server": {"url": f"{base_url}/api/v1/voice/tool-calls", "headers": auth},
+            # Spoken while the tool runs, so the model has no gap to fill with a guess.
+            "messages": [{"type": "request-start", "content": HOLDING_PHRASE}],
         }
         for t in REGISTRY.values()
     ]
@@ -108,6 +116,9 @@ def build_assistant(config: VoiceConfig, settings: Settings) -> dict[str, Any]:
             "tools": _tools(config, settings.public_base_url, auth),
         },
         "serverMessages": SERVER_MESSAGES,
+        # Browser calls only: time allowed for mic permission + WebRTC setup (Vapi
+        # default 15 s; max 60). Slow networks and permission prompts need longer.
+        "customerJoinTimeoutSeconds": 60,
         "server": {
             "url": f"{settings.public_base_url}/api/v1/voice/events",
             "headers": auth,

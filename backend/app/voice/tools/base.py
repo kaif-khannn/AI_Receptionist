@@ -48,6 +48,8 @@ class Tool:
     args: type[ToolArgs]
     handler: Handler
     writes: bool  # writes are idempotent per tool call ID
+    # Spoken while the tool runs; None means the assistant's general holding phrase.
+    holding_phrase: str | None = None
 
     def schema(self) -> dict[str, Any]:
         """Flat OpenAI-style JSON schema for the model.
@@ -88,7 +90,12 @@ REGISTRY: dict[str, Tool] = {}
 
 
 def tool[A: ToolArgs](
-    name: str, description: str, args: type[A], *, writes: bool = False
+    name: str,
+    description: str,
+    args: type[A],
+    *,
+    writes: bool = False,
+    holding_phrase: str | None = None,
 ) -> Callable[
     [Callable[[ToolContext, A], Awaitable[dict[str, Any]]]],
     Callable[[ToolContext, A], Awaitable[dict[str, Any]]],
@@ -98,7 +105,7 @@ def tool[A: ToolArgs](
     ) -> Callable[[ToolContext, A], Awaitable[dict[str, Any]]]:
         if name in REGISTRY:
             raise RuntimeError(f"duplicate tool {name}")
-        REGISTRY[name] = Tool(name, description, args, fn, writes)
+        REGISTRY[name] = Tool(name, description, args, fn, writes, holding_phrase)
         return fn
 
     return register
@@ -157,11 +164,32 @@ async def find_services(session: AsyncSession, query: str) -> list[Service]:
     )
     if contains:
         return list(contains)
-    words = [w for w in q.replace("-", " ").split() if len(w) >= 4]
+    # Word match, best-scoring services only: "new combi boiler" should find "New boiler
+    # installation" (description mentions combi) rather than every service with "boiler".
+    words = _words(q)
     if not words:
         return []
-    conditions = [Service.name.ilike(f"%{_escape_like(w)}%", escape="\\") for w in words]
-    return list((await session.execute(base.where(or_(*conditions)))).scalars().all())
+    scored = [(_score(words, s), s) for s in (await session.execute(base)).scalars()]
+    best = max((score for score, _ in scored), default=0)
+    return [s for score, s in scored if score == best] if best > 0 else []
+
+
+_STOPWORDS = frozenset(
+    "the and for you your with about what how much price cost costs does can please "
+    "need want get have like would could".split()
+)
+
+
+def _words(text: str) -> set[str]:
+    """Significant lower-case words, singularised: 'boilers' -> 'boiler'."""
+    raw = "".join(c if c.isalnum() else " " for c in text.lower()).split()
+    return {w[:-1] if len(w) > 4 and w.endswith("s") else w for w in raw} - _STOPWORDS
+
+
+def _score(words: set[str], service: Service) -> int:
+    """Name matches count double; description matches count once."""
+    name, description = _words(service.name), _words(service.description or "")
+    return sum(2 * (w in name) + (w in description) for w in words if len(w) >= 3)
 
 
 def _escape_like(value: str) -> str:

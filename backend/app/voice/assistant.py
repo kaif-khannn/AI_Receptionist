@@ -78,7 +78,7 @@ def _tools(config: VoiceConfig, base_url: str, auth: dict[str, str]) -> list[dic
             },
             "server": {"url": f"{base_url}/api/v1/voice/tool-calls", "headers": auth},
             # Spoken while the tool runs, so the model has no gap to fill with a guess.
-            "messages": [{"type": "request-start", "content": HOLDING_PHRASE}],
+            "messages": [{"type": "request-start", "content": t.holding_phrase or HOLDING_PHRASE}],
         }
         for t in REGISTRY.values()
     ]

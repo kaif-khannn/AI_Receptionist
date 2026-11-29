@@ -43,6 +43,18 @@ def test_enum_arguments_are_inlined() -> None:
     assert REGISTRY["escalate_emergency"].schema()["required"] == ["kind", "details"]
 
 
+def test_service_word_scoring() -> None:
+    from app.models import Service
+    from app.voice.tools.base import _score, _words
+
+    install = Service(name="New boiler installation", description="New combi or system boiler")
+    service = Service(name="Boiler service", description="Annual gas boiler service")
+    words = _words("How much is a new combi boiler?")
+    assert words == {"new", "combi", "boiler", "is", "a"}
+    assert _score(words, install) > _score(words, service)
+    assert _words("Boilers") == {"boiler"}
+
+
 def test_tool_schemas_are_clean_for_the_model() -> None:
     assert set(REGISTRY) == {
         "get_business_info",
@@ -266,6 +278,29 @@ def test_prices_come_only_from_the_catalogue(owner: TestClient) -> None:
     assert unknown["found"] is False and "prices" not in unknown
     vague = call_tool(owner, "get_service_price", {"service": "boiler"}, tool_call_id="d")
     assert vague["ask_which"] == ["Boiler installation", "Boiler service"]
+
+
+@pytest.mark.db
+def test_service_search_ranks_by_matching_words(owner: TestClient) -> None:
+    """From the first live call: 'new combi boiler' must find the installation service,
+    whose description mentions combi boilers, not every service with 'boiler'."""
+    owner.patch(
+        f"/api/v1/services/{_service_id(owner, 'Boiler installation')}",
+        json={"description": "Supply and fit of a new combi or system boiler."},
+    )
+    start_call(owner)
+    result = call_tool(owner, "get_service_price", {"service": "new combi boiler"})
+    assert result["service"] == "Boiler installation"
+    assert result["prices"][0]["price"] == "from £1,850"
+    boilers = call_tool(owner, "search_services", {"query": "boilers"}, tool_call_id="b")
+    assert len(boilers["matches"]) == 2  # plural matches too; equal scores both returned
+
+
+def _service_id(client: TestClient, name: str) -> str:
+    service_id: str = next(
+        s["id"] for s in client.get("/api/v1/services").json() if s["name"] == name
+    )
+    return service_id
 
 
 @pytest.mark.db
@@ -503,8 +538,11 @@ def test_assistant_waits_for_tool_results(owner: TestClient) -> None:
     assistant = response.json()["assistant"]
     assert "until that tool's result has come back" in assistant["model"]["messages"][0]["content"]
     for tool in assistant["model"]["tools"]:
-        if tool["type"] == "function":
-            assert tool["messages"] == [
-                {"type": "request-start", "content": "Let me check that for you."}
-            ]
+        if tool["type"] != "function":
+            continue
+        [message] = tool["messages"]
+        if tool["function"]["name"] == "escalate_emergency":
+            assert "0800 111 999" in message["content"]  # safety first, no "let me check"
+        else:
+            assert message == {"type": "request-start", "content": "Let me check that for you."}
     assert assistant["customerJoinTimeoutSeconds"] == 60

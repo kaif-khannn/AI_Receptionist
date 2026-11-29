@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import case, exists, select
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
@@ -113,9 +113,9 @@ async def _callback_outs(session: AsyncSession, callbacks: list[Callback]) -> li
 async def list_calls(
     session: TenantSessionDep, _: CurrentUserDep, limit: Limit = 50, before: Before = None
 ) -> list[CallOut]:
-    lead = select(Lead).where(Lead.source_call_id == Call.id)
+    # At most one lead per call (unique index), so the outer joins never duplicate calls.
     stmt = (
-        select(Call, Contact.name, exists(lead))
+        select(Call, Contact.name, Lead.id.is_not(None))
         .outerjoin(Lead, Lead.source_call_id == Call.id)
         .outerjoin(Contact, Contact.id == Lead.contact_id)
         .order_by(Call.started_at.desc())

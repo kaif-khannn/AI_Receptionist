@@ -40,7 +40,9 @@ def upgrade() -> None:
     op.execute(
         """
         CREATE FUNCTION outbox_claim(p_limit integer, p_lease_seconds integer)
-        RETURNS TABLE (id uuid, tenant_id uuid, kind text, payload jsonb, attempts integer)
+        RETURNS TABLE (
+            id uuid, tenant_id uuid, kind text, payload jsonb, attempts integer, priority smallint
+        )
         LANGUAGE sql VOLATILE SECURITY DEFINER
         SET search_path = pg_catalog, public
         AS $$
@@ -57,7 +59,7 @@ def upgrade() -> None:
                 LIMIT least(greatest(p_limit, 1), 100)
                 FOR UPDATE SKIP LOCKED
             )
-            RETURNING o.id, o.tenant_id, o.kind, o.payload, o.attempts
+            RETURNING o.id, o.tenant_id, o.kind, o.payload, o.attempts, o.priority
         $$
         """
     )

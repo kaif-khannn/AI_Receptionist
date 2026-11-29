@@ -31,6 +31,7 @@ class Claimed:
     kind: str
     payload: dict[str, Any]
     attempts: int
+    priority: int
 
 
 def backoff(attempts: int) -> timedelta:
@@ -48,7 +49,12 @@ async def claim(db: Database, limit: int = BATCH) -> list[Claimed]:
             )
         ).all()
         await session.commit()
-    return [Claimed(r.id, r.tenant_id, r.kind, dict(r.payload or {}), r.attempts) for r in rows]
+    claimed = [
+        Claimed(r.id, r.tenant_id, r.kind, dict(r.payload or {}), r.attempts, r.priority)
+        for r in rows
+    ]
+    # UPDATE ... RETURNING has no guaranteed order: urgent events (e.g. a gas alert) first.
+    return sorted(claimed, key=lambda e: -e.priority)
 
 
 async def process(

@@ -1,7 +1,7 @@
 """Phase 4: outbox worker, owner emails, retries, scheduled jobs and retention."""
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -61,14 +61,31 @@ def test_console_sender_writes_a_file(tmp_path: Path) -> None:
 
 
 @pytest.fixture
-def worker_db(db_settings: Settings) -> Iterator[Database]:
-    db = Database(db_settings)
-    yield db
-    asyncio.run(db.dispose())
+def worker_db(db_settings: Settings) -> Settings:
+    return db_settings
 
 
-def work(db: Database, sender: FakeSender, max_attempts: int = 8) -> int:
-    return asyncio.run(run_once(db, sender, max_attempts))
+def _in_loop[T](settings: Settings, job: Callable[[Database], Awaitable[T]]) -> T:
+    """Each asyncio.run gets its own Database: pooled connections belong to one loop."""
+
+    async def go() -> T:
+        db = Database(settings)
+        try:
+            return await job(db)
+        finally:
+            await db.dispose()
+
+    return asyncio.run(go())
+
+
+def work(settings: Settings, sender: FakeSender, max_attempts: int = 8) -> int:
+    return _in_loop(settings, lambda db: run_once(db, sender, max_attempts))
+
+
+def tenant_jobs(
+    settings: Settings, tenant_id: Any, sender: FakeSender, now: datetime | None = None
+) -> None:
+    _in_loop(settings, lambda db: scheduled.run_tenant_jobs(db, tenant_id, sender, now=now))
 
 
 def q(owner_url: str, sql: str) -> list[Any]:
@@ -94,7 +111,7 @@ def _finished_call_with_lead(client: TestClient) -> None:
 def test_call_summary_email_sent_once(
     owner: TestClient,  # noqa: F811
     owner_url: str,
-    worker_db: Database,
+    worker_db: Settings,
 ) -> None:
     _finished_call_with_lead(owner)
     sender = FakeSender()
@@ -121,7 +138,7 @@ def test_call_summary_email_sent_once(
 @pytest.mark.db
 def test_business_email_overrides_owner_logins(
     owner: TestClient,  # noqa: F811
-    worker_db: Database,
+    worker_db: Settings,
 ) -> None:
     owner.patch("/api/v1/business", json={"email": "office@abc-heating.example.com"})
     _finished_call_with_lead(owner)
@@ -133,7 +150,7 @@ def test_business_email_overrides_owner_logins(
 @pytest.mark.db
 def test_emergency_alert_is_urgent_and_first(
     owner: TestClient,  # noqa: F811
-    worker_db: Database,
+    worker_db: Settings,
 ) -> None:
     call_tool(owner, "escalate_emergency", {"kind": "gas_smell", "details": "Smells gas"})
     end_of_call(owner, [{"role": "user", "message": "I can smell gas"}])
@@ -149,7 +166,7 @@ def test_emergency_alert_is_urgent_and_first(
 def test_failures_retry_with_backoff_then_go_dead(
     owner: TestClient,  # noqa: F811
     owner_url: str,
-    worker_db: Database,
+    worker_db: Settings,
 ) -> None:
     _finished_call_with_lead(owner)
     sender = FakeSender()
@@ -176,7 +193,7 @@ def test_failures_retry_with_backoff_then_go_dead(
 def test_expired_lease_is_reclaimed_and_unknown_kinds_go_dead(
     owner: TestClient,  # noqa: F811
     owner_url: str,
-    worker_db: Database,
+    worker_db: Settings,
 ) -> None:
     tid = q(owner_url, "SELECT id::text FROM tenants")[0][0]
     run_sql(
@@ -201,21 +218,26 @@ def _yesterday() -> date:
 def test_daily_report_runs_once_per_day(
     owner: TestClient,  # noqa: F811
     owner_url: str,
-    worker_db: Database,
+    worker_db: Settings,
 ) -> None:
     _finished_call_with_lead(owner)
     yesterday_noon = datetime.combine(_yesterday(), datetime.min.time()) + timedelta(hours=12)
     run_sql(
         owner_url,
-        "UPDATE calls SET started_at = :t; UPDATE leads SET created_at = :t",
+        "UPDATE calls SET started_at = :t",
+        params={"t": yesterday_noon.replace(tzinfo=ZoneInfo("Europe/London"))},
+    )
+    run_sql(
+        owner_url,
+        "UPDATE leads SET created_at = :t",
         params={"t": yesterday_noon.replace(tzinfo=ZoneInfo("Europe/London"))},
     )
     tid = q(owner_url, "SELECT id FROM tenants")[0][0]
     sender = FakeSender()
     eight_am = datetime.now(ZoneInfo("Europe/London")).replace(hour=8)
 
-    asyncio.run(scheduled.run_tenant_jobs(worker_db, tid, sender, now=eight_am))
-    asyncio.run(scheduled.run_tenant_jobs(worker_db, tid, sender, now=eight_am))
+    tenant_jobs(worker_db, tid, sender, eight_am)
+    tenant_jobs(worker_db, tid, sender, eight_am)
 
     [(message, _)] = sender.sent
     assert message.subject == f"Daily report {_yesterday():%d %b}: 1 call"
@@ -226,14 +248,14 @@ def test_daily_report_runs_once_per_day(
 def test_no_daily_report_before_seven_or_on_quiet_days(
     owner: TestClient,  # noqa: F811
     owner_url: str,
-    worker_db: Database,
+    worker_db: Settings,
 ) -> None:
     tid = q(owner_url, "SELECT id FROM tenants")[0][0]
     sender = FakeSender()
     six_am = datetime.now(ZoneInfo("Europe/London")).replace(hour=6)
-    asyncio.run(scheduled.run_tenant_jobs(worker_db, tid, sender, now=six_am))
+    tenant_jobs(worker_db, tid, sender, six_am)
     eight_am = six_am.replace(hour=8)
-    asyncio.run(scheduled.run_tenant_jobs(worker_db, tid, sender, now=eight_am))
+    tenant_jobs(worker_db, tid, sender, eight_am)
     assert sender.sent == []  # quiet day: nothing to report
 
 
@@ -241,12 +263,12 @@ def test_no_daily_report_before_seven_or_on_quiet_days(
 def test_transcripts_purged_after_retention_period(
     owner: TestClient,  # noqa: F811
     owner_url: str,
-    worker_db: Database,
+    worker_db: Settings,
 ) -> None:
     end_of_call(owner, [{"role": "user", "message": "Old call"}])
     run_sql(owner_url, "UPDATE calls SET started_at = now() - interval '10 days'")
     run_sql(owner_url, "UPDATE businesses SET transcript_retention_days = 7")
     tid = q(owner_url, "SELECT id FROM tenants")[0][0]
-    asyncio.run(scheduled.run_tenant_jobs(worker_db, tid, FakeSender()))
+    tenant_jobs(worker_db, tid, FakeSender())
     assert q(owner_url, "SELECT count(*) FROM transcripts") == [(0,)]
     assert q(owner_url, "SELECT count(*) FROM calls") == [(1,)]  # the call record stays

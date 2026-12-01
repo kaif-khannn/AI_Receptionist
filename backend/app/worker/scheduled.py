@@ -21,6 +21,7 @@ from app.models import (
     Call,
     Callback,
     CallOutcome,
+    KnowledgeGap,
     Lead,
     ScheduledRun,
     TranscriptLine,
@@ -96,6 +97,13 @@ async def daily_report(
             select(func.count()).select_from(Callback).where(Callback.status == "open")
         )
     ).scalar_one()
+    unanswered = (
+        await session.execute(
+            select(func.count())
+            .select_from(KnowledgeGap)
+            .where(KnowledgeGap.created_at >= start, KnowledgeGap.created_at < end)
+        )
+    ).scalar_one()
     if not calls and not open_callbacks:
         return False
 
@@ -114,9 +122,19 @@ async def daily_report(
         f"Callbacks requested:   {n(CallOutcome.CALLBACK_REQUESTED)}",
         f"Transferred to you:    {n(CallOutcome.TRANSFERRED)}",
         f"Emergencies:           {emergencies}",
+        f"Unanswered questions:  {unanswered}",
         "",
         f"Callbacks still open:  {open_callbacks}",
         "",
+        *(
+            [
+                "Callers asked questions the AI had no answer for. Add answers under",
+                "Knowledge in your dashboard.",
+                "",
+            ]
+            if unanswered
+            else []
+        ),
         "-- Sent by your AI receptionist",
     ]
     subject = f"Daily report {day:%d %b}: {calls} call{'s' if calls != 1 else ''}"
@@ -132,14 +150,16 @@ async def daily_report(
 
 
 async def purge_transcripts(session: AsyncSession) -> int:
-    """Delete transcript lines of calls older than the business's retention period."""
+    """Delete transcript lines (and logged unanswered questions: callers' own words) older
+    than the business's retention period."""
     business = (await session.execute(select(Business))).scalar_one()
     cutoff = func.now() - timedelta(days=business.transcript_retention_days)
     old_calls = select(Call.id).where(Call.started_at < cutoff)
     result = await session.execute(
         delete(TranscriptLine).where(TranscriptLine.call_id.in_(old_calls))
     )
-    return int(result.rowcount or 0)  # type: ignore[attr-defined]
+    gaps = await session.execute(delete(KnowledgeGap).where(KnowledgeGap.created_at < cutoff))
+    return int(result.rowcount or 0) + int(gaps.rowcount or 0)  # type: ignore[attr-defined]
 
 
 async def run_tenant_jobs(

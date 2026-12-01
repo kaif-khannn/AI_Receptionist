@@ -61,8 +61,8 @@ Generate random values with:
   `--generate-password` creates one and saves it to
   `backend/.secrets/` (git-ignored). Move it to a password manager, then delete the file.
 - Add `--demo-catalogue` only for test deployments (it also adds a demo engineer so test
-  bookings work). For real clients, enter their
-  services, packages, hours and coverage through the API (the dashboard arrives in Phase 7).
+  bookings work, and 8 sample approved answers under Knowledge). For real clients, enter their
+  services, packages, hours, coverage and Knowledge answers in the dashboard.
 - `--number` is the number callers dial. Until a real phone number is bought, use an
   Ofcom drama number such as `020 7946 0958`; browser test calls don't need a real one.
 

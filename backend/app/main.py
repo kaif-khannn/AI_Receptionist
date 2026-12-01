@@ -22,6 +22,7 @@ from app.routers import (
     dev,
     engineers,
     health,
+    knowledge,
     voice,
 )
 from app.services.auth import AuthService
@@ -93,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(voice.router)
     app.include_router(activity.router)
     app.include_router(bookings.router)
+    app.include_router(knowledge.router)
     app.include_router(dev.router)
     return app
 

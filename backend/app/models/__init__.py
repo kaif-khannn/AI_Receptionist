@@ -15,6 +15,12 @@ from app.models.catalogue import (
 )
 from app.models.crm import Callback, CallbackPriority, Contact, Lead, LeadStatus, Urgency
 from app.models.engineer import Engineer, EngineerHours, EngineerService, EngineerTimeOff
+from app.models.knowledge import (
+    KnowledgeCategory,
+    KnowledgeEntry,
+    KnowledgeGap,
+    KnowledgeStatus,
+)
 from app.models.outbox import (
     EmailDelivery,
     IdempotencyKey,
@@ -60,6 +66,10 @@ __all__ = [
     "EngineerService",
     "EngineerTimeOff",
     "IdempotencyKey",
+    "KnowledgeCategory",
+    "KnowledgeEntry",
+    "KnowledgeGap",
+    "KnowledgeStatus",
     "Lead",
     "LeadStatus",
     "OutboxEvent",

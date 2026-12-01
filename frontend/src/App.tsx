@@ -11,6 +11,7 @@ import Calls from './pages/Calls'
 import Coverage from './pages/Coverage'
 import Engineers from './pages/Engineers'
 import Leads from './pages/Leads'
+import Knowledge from './pages/Knowledge'
 import Login from './pages/Login'
 import Services from './pages/Services'
 import Today from './pages/Today'
@@ -35,6 +36,8 @@ function route(path: string): ReactNode {
       return <Services />
     case '/settings/engineers':
       return <Engineers />
+    case '/settings/knowledge':
+      return <Knowledge />
     case '/settings/coverage':
       return <Coverage />
     default:

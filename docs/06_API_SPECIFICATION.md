@@ -36,8 +36,11 @@ Interactive spec: `/docs` (non-production). The frontend's TypeScript client is 
 | POST | /api/v1/bookings/check | Availability | 5 ✅ |
 | GET/POST/PATCH | /api/v1/bookings | List / create / reschedule / cancel / complete | 5 ✅ |
 | POST | /api/v1/integrations/calendar | Google Calendar OAuth | 5 |
-| POST | /api/v1/knowledge/upload | Upload document | 6 |
-| POST | /api/v1/knowledge/{id}/approve | Publish | 6 |
+| GET/POST/PATCH | /api/v1/knowledge | List by status / add draft / edit (a live answer's edit becomes a new draft version) | 6 ✅ |
+| POST | /api/v1/knowledge/{id}/approve, /archive | Make a draft live (archives the version it replaces) / withdraw | 6 ✅ |
+| POST | /api/v1/knowledge/test | What the AI would find for a question, with scores | 6 ✅ |
+| GET | /api/v1/knowledge/gaps | Questions the AI couldn't answer (last 30 days) | 6 ✅ |
+| POST | /api/v1/knowledge/upload | Upload PDF / Word (needs pypdf, python-docx) | later |
 | GET | /api/v1/dashboard/overview, /reports | Stats | 7 |
 
 ## Lists and pagination (Phase 4)

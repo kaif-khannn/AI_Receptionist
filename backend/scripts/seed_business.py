@@ -23,6 +23,7 @@ from sqlalchemy import text
 from app.core.config import get_settings
 from app.core.db import create_engine
 from app.core.uk import normalise_uk_phone
+from app.knowledge.demo import DEMO_FAQS
 from app.main import create_app
 from scripts import _devnet  # noqa: F401  (optional DNS override)
 
@@ -151,6 +152,17 @@ def _demo_engineer(client: TestClient) -> None:
     print("Added a demo engineer for every service (bookable on the demo opening hours)")
 
 
+def _demo_knowledge(client: TestClient) -> None:
+    """Sample FAQs, approved so the AI can use them straight away."""
+    if _ok(client.get("/api/v1/knowledge"), "List knowledge"):
+        print("Knowledge base already has entries; leaving it unchanged")
+        return
+    for faq in DEMO_FAQS:
+        entry = _ok(client.post("/api/v1/knowledge", json=faq), "Add answer")
+        _ok(client.post(f"/api/v1/knowledge/{entry['id']}/approve"), "Approve answer")
+    print(f"Added and approved {len(DEMO_FAQS)} demo answers (Knowledge)")
+
+
 def _demo_catalogue(client: TestClient) -> None:
     existing = _ok(client.get("/api/v1/services"), "List services")
     if existing:
@@ -242,6 +254,7 @@ def main() -> None:
         if args.demo_catalogue:
             _demo_catalogue(client)
             _demo_engineer(client)
+            _demo_knowledge(client)
 
     asyncio.run(
         _link_number(settings.migrations_database_url.get_secret_value(), tenant_id, number)

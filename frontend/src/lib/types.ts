@@ -179,3 +179,32 @@ export interface Booking {
   notes: string | null
   call_id: string | null
 }
+
+export type KnowledgeStatus = 'draft' | 'approved' | 'archived'
+export type KnowledgeCategory = 'faq' | 'policy' | 'warranty' | 'service_info' | 'area' | 'other'
+
+export interface KnowledgeEntry {
+  id: string
+  title: string
+  category: KnowledgeCategory
+  content: string
+  status: KnowledgeStatus
+  version: number
+  replaces_id: string | null
+  pending_draft_id: string | null
+  approved_at: string | null
+  updated_at: string
+  warnings: string[]
+}
+
+export interface KnowledgeTest {
+  would_answer: boolean
+  threshold: number
+  hits: { id: string; title: string; status: KnowledgeStatus; score: number; confident: boolean }[]
+}
+
+export interface KnowledgeGap {
+  question: string
+  asked_at: string
+  call_id: string | null
+}

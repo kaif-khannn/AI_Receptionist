@@ -14,6 +14,7 @@ const SETUP = [
   { to: '/settings/services', label: 'Services & prices' },
   { to: '/settings/engineers', label: 'Engineers' },
   { to: '/settings/coverage', label: 'Coverage' },
+  { to: '/settings/knowledge', label: 'Knowledge' },
 ]
 
 function NavItem({ to, label, path }: { to: string; label: string; path: string }) {
